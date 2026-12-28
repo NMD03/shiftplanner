@@ -31,6 +31,8 @@ const people = computed(() => {
   return [...schedules].map(([label, list]) => ({
     label,
     isOwn: own.has(label),
+    months: list.length,
+    totalMissing: list.some((schedule) => schedule.hours?.total_missing),
     ...statistics(list),
   }));
 });
@@ -46,6 +48,21 @@ const codes = computed(() => {
 });
 
 const withoutTeam = computed(() => included.value.filter((key) => !props.months[key].team));
+
+const withoutTarget = computed(() =>
+  included.value.filter((key) => {
+    const month = props.months[key];
+    return !(month.team ?? [month]).some((person) => person.schedule.hours);
+  }),
+);
+const isPartial = computed(() =>
+  people.value.some((p) => p.months_with_target > 0 && p.months_with_target < p.months),
+);
+
+function formatDifference(minutes: number): string {
+  if (minutes === 0) return 'exact';
+  return `${formatHours(Math.abs(minutes))} ${minutes > 0 ? 'more' : 'less'}`;
+}
 
 function formatHours(minutes: number): string {
   return (minutes / 60).toLocaleString(undefined, { maximumFractionDigits: 1 });
@@ -97,6 +114,49 @@ function formatHours(minutes: number): string {
       </table>
     </div>
 
+    <h3 id="target-title">Target hours</h3>
+    <p v-if="withoutTarget.length" class="warning">
+      {{ withoutTarget.map(formatMonth).join(', ') }} was saved without target hours. On the Schedule
+      page, choose the PDF again, select your name and press “Replace saved month”.
+    </p>
+    <div class="scroll" role="region" aria-labelledby="target-title" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Person</th>
+            <th scope="col">Target</th>
+            <th scope="col">Actual</th>
+            <th scope="col">Difference</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="person in people" :key="person.label" class="Work" :class="{ own: person.isOwn }">
+            <th scope="row">{{ person.label }}{{ person.isOwn ? ' (you)' : '' }}</th>
+            <template v-if="person.months_with_target">
+              <td>{{ formatHours(person.target_minutes) }}</td>
+              <td>{{ formatHours(person.actual_minutes) }}{{ person.totalMissing ? ' †' : '' }}</td>
+              <td :class="{ more: person.actual_minutes > person.target_minutes, less: person.actual_minutes < person.target_minutes }">
+                {{ formatDifference(person.actual_minutes - person.target_minutes)
+                }}{{ person.months_with_target < person.months ? ' *' : '' }}
+              </td>
+            </template>
+            <template v-else>
+              <td>–</td>
+              <td>–</td>
+              <td>–</td>
+            </template>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">
+      The actual hours include vacation. “–” means that the PDF shows no target.
+      <template v-if="people.some((person) => person.totalMissing)">
+        † The PDF shows a target but no total, so the days were added up.
+      </template>
+      <template v-if="isPartial">* Only months with a target are counted.</template>
+    </p>
+
     <template v-if="codes.length">
       <h3 id="codes-title">Who has which shifts</h3>
       <div class="scroll" role="region" aria-labelledby="codes-title" tabindex="0">
@@ -121,7 +181,7 @@ function formatHours(minutes: number): string {
       </div>
     </template>
 
-    <p class="muted">Planned shifts from the PDF, including your own changes. Vacation hours are not included in the hours.</p>
+    <p class="muted">Planned shifts from the PDF, including your own changes. Hours in the overview do not include vacation.</p>
   </section>
 </template>
 
@@ -160,6 +220,14 @@ tbody tr:last-child th {
 
 tbody th {
   color: inherit;
+}
+
+.more {
+  color: var(--accent);
+}
+
+.less {
+  color: var(--error);
 }
 
 .own {

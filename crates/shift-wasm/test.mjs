@@ -87,6 +87,9 @@ test('calculates statistics', () => {
     weekend_shifts: 0,
     days_off: 1,
     vacation_days: 0,
+    target_minutes: 0,
+    actual_minutes: 0,
+    months_with_target: 0,
     codes: [{ code: 'F1', paid_minutes: 360, count: 1 }],
   });
 });

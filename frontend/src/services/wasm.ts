@@ -33,6 +33,8 @@ export interface MonthlySchedule {
   year: number;
   month: number;
   days: ScheduledShift[];
+  /** Missing if the PDF shows no target, and in months saved before this existed. */
+  hours?: { target_minutes: number; day_minutes: number[]; total_missing?: boolean };
 }
 
 export interface AlarmPreferences {
@@ -63,6 +65,9 @@ export interface Statistics {
   weekend_shifts: number;
   days_off: number;
   vacation_days: number;
+  target_minutes: number;
+  actual_minutes: number;
+  months_with_target: number;
   codes: { code: string; paid_minutes: number; count: number }[];
 }
 
@@ -127,7 +132,7 @@ export function dayOptions(): [string, DayAssignment][] {
 /** Returns the month with another code on one day. */
 export function changeDay(schedule: MonthlySchedule, index: number, code: string): MonthlySchedule {
   const codes = schedule.days.map((day, i) => (i === index ? code : day.code));
-  return schedule_from_codes(schedule.year, schedule.month, codes);
+  return { ...schedule_from_codes(schedule.year, schedule.month, codes), hours: schedule.hours };
 }
 
 export function errorMessage(error: unknown): string {

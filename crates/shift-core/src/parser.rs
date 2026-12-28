@@ -3,7 +3,7 @@ use std::ops::Range;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use crate::schedule::{DayAssignment, MonthlySchedule, ScheduleError};
+use crate::schedule::{DayAssignment, MonthlySchedule, PdfHours, ScheduleError};
 
 const MONTHS: [&str; 12] = [
     "Januar",
@@ -64,6 +64,10 @@ pub struct EmployeeRow {
     pub label: String,
     pub codes: Vec<String>,
     pub hours: Vec<String>,
+    /// Right of the days, on the line of the codes: the hours the person should work.
+    pub target: String,
+    /// Right of the days, on the line of the hours: their sum.
+    pub total: String,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -100,7 +104,7 @@ pub fn parse_schedule(
         .ok_or(ParseError::EmployeeNotFound)?;
 
     let codes: Vec<&str> = row.codes.iter().map(String::as_str).collect();
-    let schedule = MonthlySchedule::from_codes(year, month, &codes)?;
+    let mut schedule = MonthlySchedule::from_codes(year, month, &codes)?;
 
     for (day, hours) in schedule.days.iter().zip(&row.hours) {
         if !hours_match(&day.assignment, hours) {
@@ -112,7 +116,30 @@ pub fn parse_schedule(
         }
     }
 
+    schedule.hours = read_pdf_hours(&row);
     Ok(schedule)
+}
+
+/// Returns `None` without a target, or if a printed total is not the sum of the days.
+fn read_pdf_hours(row: &EmployeeRow) -> Option<PdfHours> {
+    let target_minutes = parse_minutes(&row.target)?;
+    let day_minutes = row
+        .hours
+        .iter()
+        .map(|hours| if hours.is_empty() { Some(0) } else { parse_minutes(hours) })
+        .collect::<Option<Vec<u16>>>()?;
+
+    let sum: u32 = day_minutes.iter().map(|minutes| u32::from(*minutes)).sum();
+    let total_missing = row.total.is_empty();
+    if !total_missing && parse_minutes(&row.total).map(u32::from) != Some(sum) {
+        return None;
+    }
+
+    Some(PdfHours {
+        target_minutes,
+        day_minutes,
+        total_missing,
+    })
 }
 
 fn hours_match(assignment: &DayAssignment, hours: &str) -> bool {
@@ -211,6 +238,21 @@ pub fn find_employee_rows(fragments: &[TextFragment], header: &DayHeader) -> Vec
             .collect()
     };
 
+    let last_column = header.columns[header.columns.len() - 1];
+    let read_total = |y: f64, tolerance: f64| -> String {
+        fragments
+            .iter()
+            .find(|f| {
+                let distance = f.center_x() - last_column;
+                (f.y - y).abs() < tolerance
+                    && distance > half_column
+                    && distance < 4.0 * half_column
+                    && !f.is_blank()
+            })
+            .map(|f| f.text.trim().to_string())
+            .unwrap_or_default()
+    };
+
     labels
         .iter()
         .map(|label| {
@@ -223,10 +265,26 @@ pub fn find_employee_rows(fragments: &[TextFragment], header: &DayHeader) -> Vec
                 .filter(|y| *y < bottom)
                 .fold(0.0, f64::max);
 
+            let hours_lines = next_label + LABEL_TOLERANCE..bottom;
+            // A total further down can belong to a row without a name.
+            let hours_y = fragments
+                .iter()
+                .find(|f| {
+                    hours_lines.contains(&f.y)
+                        && f.center_x() > table_left
+                        && f.center_x() < last_column + half_column
+                        && !f.is_blank()
+                })
+                .map(|f| f.y);
+
             EmployeeRow {
                 label: label.text.trim().to_string(),
                 codes: read_line(bottom..top),
-                hours: read_line(next_label + LABEL_TOLERANCE..bottom),
+                hours: read_line(hours_lines),
+                target: read_total(label.y, LABEL_TOLERANCE),
+                total: hours_y
+                    .map(|y| read_total(y, LINE_TOLERANCE))
+                    .unwrap_or_default(),
             }
         })
         .collect()
@@ -284,12 +342,16 @@ mod tests {
             fragment(" ", 140.0, 512.0),
             fragment("X", 160.0, 512.0),
             fragment("120", 750.0, 512.0),
+            fragment("119,5", 750.0, 495.0),
             // Hours line of Person A.
             fragment("6", 120.0, 495.0),
             // This name sits higher than its codes.
             fragment("Person B", 25.0, 481.2),
             fragment("U", 720.0, 478.0),
             fragment("8", 720.0, 460.0),
+            fragment("80", 750.0, 478.0),
+            // Belongs to a row without a name.
+            fragment("126", 750.0, 440.0),
         ]);
         let header = find_day_header(&fragments).unwrap();
 
@@ -301,10 +363,12 @@ mod tests {
         assert_eq!(rows[0].codes[..4], ["F1", "", "X", ""]);
         assert_eq!(rows[0].codes[30], "");
         assert_eq!(rows[0].hours[..2], ["6", ""]);
+        assert_eq!((&*rows[0].target, &*rows[0].total), ("120", "119,5"));
         assert_eq!(rows[1].label, "Person B");
         assert_eq!(rows[1].codes[0], "");
         assert_eq!(rows[1].codes[30], "U");
         assert_eq!(rows[1].hours[30], "8");
+        assert_eq!((&*rows[1].target, &*rows[1].total), ("80", ""));
     }
 
     fn page() -> Vec<TextFragment> {
@@ -350,6 +414,34 @@ mod tests {
             parse_schedule(&fragments, "August"),
             Err(ParseError::Schedule(ScheduleError::UnknownCode { .. }))
         ));
+    }
+
+    #[test]
+    fn test_target_and_actual_hours() {
+        // F1 on the 1st, a vacation day with 8 hours on the 3rd.
+        let mut fragments = page();
+        fragments.extend([
+            fragment("U", 160.0, 513.0),
+            fragment("8", 160.0, 495.0),
+            fragment("15,5", 750.0, 513.0),
+        ]);
+        let hours = |total: &str| {
+            let mut fragments = fragments.clone();
+            fragments.push(fragment(total, 750.0, 495.0));
+            parse_schedule(&fragments, "August").unwrap().target_and_actual()
+        };
+
+        assert_eq!(hours("14"), Some((930, 840)));
+        // The printed total must be the sum of the days.
+        assert_eq!(hours("20"), None);
+
+        // Without a printed total, the days are added up.
+        let schedule = parse_schedule(&fragments, "August").unwrap();
+        assert_eq!(schedule.target_and_actual(), Some((930, 840)));
+        assert!(schedule.hours.unwrap().total_missing);
+
+        // Without a target there is nothing to compare.
+        assert_eq!(parse_schedule(&page(), "August").unwrap().hours, None);
     }
 
     #[test]

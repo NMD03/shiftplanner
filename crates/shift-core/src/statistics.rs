@@ -13,6 +13,10 @@ pub struct Statistics {
     pub weekend_shifts: u32,
     pub days_off: u32,
     pub vacation_days: u32,
+    /// Only from months where the PDF shows a target. The actual time includes vacation.
+    pub target_minutes: u32,
+    pub actual_minutes: u32,
+    pub months_with_target: u32,
     /// Sorted by paid time, then by code.
     pub codes: Vec<CodeCount>,
 }
@@ -45,6 +49,12 @@ pub fn statistics(schedules: &[MonthlySchedule]) -> Statistics {
         }
     }
 
+    for (target, actual) in schedules.iter().filter_map(MonthlySchedule::target_and_actual) {
+        result.target_minutes += target;
+        result.actual_minutes += actual;
+        result.months_with_target += 1;
+    }
+
     result.codes = counts
         .into_iter()
         .map(|((paid_minutes, code), count)| CodeCount {
@@ -59,6 +69,7 @@ pub fn statistics(schedules: &[MonthlySchedule]) -> Statistics {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schedule::PdfHours;
 
     #[test]
     fn test_statistics_over_two_months() {
@@ -70,10 +81,18 @@ mod tests {
         january[3] = "";
         let mut february = ["X"; 28];
         february[0] = "F1";
-        let schedules = [
+        let mut schedules = [
             MonthlySchedule::from_codes(2027, 1, &january).unwrap(),
             MonthlySchedule::from_codes(2027, 2, &february).unwrap(),
         ];
+        // The PDF had F1 on the 1st, which the user changed to F2. Only January has totals.
+        let mut day_minutes = vec![0; 31];
+        day_minutes[..3].copy_from_slice(&[360, 360, 480]);
+        schedules[0].hours = Some(PdfHours {
+            target_minutes: 1200,
+            day_minutes,
+            total_missing: false,
+        });
 
         let count = |code: &str, paid_minutes, count| CodeCount {
             code: code.to_string(),
@@ -88,6 +107,9 @@ mod tests {
                 weekend_shifts: 1,
                 days_off: 27 + 27,
                 vacation_days: 1,
+                target_minutes: 1200,
+                actual_minutes: 480 + 360 + 480,
+                months_with_target: 1,
                 codes: vec![count("F1", 360, 2), count("F2", 480, 1)],
             }
         );

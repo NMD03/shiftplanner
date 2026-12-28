@@ -58,6 +58,20 @@ pub struct MonthlySchedule {
     pub year: i32,
     pub month: u32,
     pub days: Vec<ScheduledShift>,
+    /// `None` if the PDF shows no target for this person.
+    pub hours: Option<PdfHours>,
+}
+
+/// The hours printed in the PDF. They stay as they are when the user changes a day.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PdfHours {
+    /// What the person should work in this month.
+    pub target_minutes: u16,
+    /// One entry per day, 0 where nothing is printed. Vacation days have hours too.
+    pub day_minutes: Vec<u16>,
+    /// The PDF shows a target but no sum of the days, for example for somebody who left.
+    #[serde(default)]
+    pub total_missing: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -97,7 +111,29 @@ impl MonthlySchedule {
             days.push(day);
         }
 
-        Ok(MonthlySchedule { year, month, days })
+        Ok(MonthlySchedule {
+            year,
+            month,
+            days,
+            hours: None,
+        })
+    }
+
+    /// Target and actual minutes. Vacation counts with the hours that the PDF shows for that day.
+    pub fn target_and_actual(&self) -> Option<(u32, u32)> {
+        let hours = self.hours.as_ref()?;
+        let actual = self
+            .days
+            .iter()
+            .zip(&hours.day_minutes)
+            .map(|(day, printed)| match &day.assignment {
+                DayAssignment::Work(shift) => u32::from(shift.paid_minutes),
+                DayAssignment::Vacation => u32::from(*printed),
+                DayAssignment::DayOff | DayAssignment::Unassigned => 0,
+            })
+            .sum();
+
+        Some((u32::from(hours.target_minutes), actual))
     }
 }
 
