@@ -447,7 +447,7 @@ function describe(assignment: DayAssignment): string {
         <a class="button primary" :href="shortcutLink(schedule, 'add')">Add to calendar</a>
         <a class="button" :href="shortcutLink(schedule, 'remove')">Remove from calendar</a>
         <p class="muted">
-          Both first delete everything in your “Shifts” calendar for this month. They need the Shortcut
+          Both first delete everything in your “Shifts” or “Shifts Google” calendar for this month. They need the Shortcut
           “Shiftplanner”, which you set up once.
         </p>
       </div>
