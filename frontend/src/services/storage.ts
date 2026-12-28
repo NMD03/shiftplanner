@@ -2,10 +2,15 @@ import type { MonthlySchedule } from './wasm';
 
 const KEY = 'saved-months';
 
-/** One person's month. Other people's rows from the PDF are never stored. */
-export interface SavedMonth {
+export interface PersonMonth {
   label: string;
   schedule: MonthlySchedule;
+}
+
+/** The user's own month, and everyone's including theirs. Stays in this browser. */
+export interface SavedMonth extends PersonMonth {
+  /** Missing in months that were saved before team statistics existed. */
+  team?: PersonMonth[];
 }
 
 /** Keyed by month, such as "2027-01". */
@@ -19,9 +24,17 @@ export function loadMonths(): SavedMonths {
   return JSON.parse(localStorage.getItem(KEY) ?? '{}');
 }
 
+// Both functions read again first, so that changes from another tab are kept.
+
 export function saveMonth(month: SavedMonth): SavedMonths {
-  // Read again first, so that months saved in another tab are kept.
   const months = { ...loadMonths(), [monthKey(month.schedule)]: month };
+  localStorage.setItem(KEY, JSON.stringify(months));
+  return months;
+}
+
+export function deleteMonth(key: string): SavedMonths {
+  const months = loadMonths();
+  delete months[key];
   localStorage.setItem(KEY, JSON.stringify(months));
   return months;
 }

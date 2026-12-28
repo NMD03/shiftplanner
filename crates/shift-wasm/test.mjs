@@ -9,6 +9,7 @@ import {
   employee_labels,
   initSync,
   parse_schedule,
+  statistics,
 } from './pkg/shift_wasm.js';
 
 initSync({ module: readFileSync(new URL('./pkg/shift_wasm_bg.wasm', import.meta.url)) });
@@ -74,6 +75,17 @@ test('creates a calendar file', () => {
   const file = calendar_file(parse_schedule(page, 'Person A'), Date.UTC(2027, 0, 1, 12));
 
   assert.match(file, /DTSTAMP:20270101T120000Z\r\nDTSTART:20270101T073000\r\n/);
+});
+
+test('calculates statistics', () => {
+  assert.deepEqual(statistics([parse_schedule(page, 'Person A')]), {
+    shifts: 1,
+    paid_minutes: 360,
+    weekend_shifts: 0,
+    days_off: 1,
+    vacation_days: 0,
+    codes: [{ code: 'F1', paid_minutes: 360, count: 1 }],
+  });
 });
 
 test('throws readable errors', () => {

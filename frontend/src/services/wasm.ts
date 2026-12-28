@@ -4,6 +4,7 @@ import init, {
   compare_schedules,
   employee_labels,
   parse_schedule,
+  statistics as calculate_statistics,
 } from '../../../crates/shift-wasm/pkg/shift_wasm.js';
 
 // These types mirror the Rust structs in shift-core.
@@ -45,6 +46,15 @@ export interface ScheduleChange {
   kind: 'ShiftAdded' | 'ShiftChanged' | 'ShiftRemoved' | 'EntryMissing' | 'NonWorkingDay';
   old: ScheduledShift;
   new: ScheduledShift;
+}
+
+export interface Statistics {
+  shifts: number;
+  paid_minutes: number;
+  weekend_shifts: number;
+  days_off: number;
+  vacation_days: number;
+  codes: { code: string; paid_minutes: number; count: number }[];
 }
 
 type ScheduleError =
@@ -93,6 +103,11 @@ export function compareSchedules(old: MonthlySchedule, new_: MonthlySchedule): S
 /** The content of an .ics file with one event per shift. */
 export function calendarFile(schedule: MonthlySchedule): string {
   return calendar_file(schedule, Date.now());
+}
+
+/** Adds up one person's months. */
+export function statistics(schedules: MonthlySchedule[]): Statistics {
+  return calculate_statistics(schedules);
 }
 
 export function errorMessage(error: unknown): string {

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import AlarmSettings from './components/AlarmSettings.vue';
+import PageTabs from './components/PageTabs.vue';
+import TeamStatistics from './components/TeamStatistics.vue';
 import { readPdf } from './services/pdf';
 import { alarmPreferences } from './services/preferences';
 import { hasShortcuts, shortcutLink } from './services/shortcuts';
-import { loadMonths, monthKey, saveMonth } from './services/storage';
+import { deleteMonth, loadMonths, monthKey, saveMonth, type PersonMonth } from './services/storage';
 import {
   alarmTimes,
   calendarFile,
@@ -19,11 +21,21 @@ import {
   type TextFragment,
 } from './services/wasm';
 
+/** The part of the address after "#" decides which page is shown. */
+const page = ref(location.hash);
+window.addEventListener('hashchange', () => {
+  page.value = location.hash;
+  window.scrollTo(0, 0);
+});
+
 const ready = ref(false);
 const reading = ref(false);
 const fileName = ref('');
 const fragments = shallowRef<TextFragment[]>([]);
 const labels = ref<string[]>([]);
+const team = shallowRef<PersonMonth[]>([]);
+/** Rows that could not be read, with the reason. */
+const unreadable = ref<string[]>([]);
 const selected = ref('');
 const schedule = shallowRef<MonthlySchedule | null>(null);
 const error = ref('');
@@ -44,6 +56,13 @@ const changes = computed(() => {
 
   return compareSchedules(savedVersion.value.schedule, schedule.value);
 });
+
+const teamIsSaved = computed(
+  () => JSON.stringify(savedVersion.value?.team) === JSON.stringify(team.value),
+);
+const needsSave = computed(
+  () => imported.value && !(changes.value && !changes.value.length && teamIsSaved.value),
+);
 
 const shiftCount = computed(
   () => schedule.value?.days.filter((day) => day.assignment.type === 'Work').length ?? 0,
@@ -95,10 +114,26 @@ function onSave() {
   if (!schedule.value) return;
 
   try {
-    months.value = saveMonth({ label: selected.value, schedule: schedule.value });
+    months.value = saveMonth({
+      label: selected.value,
+      schedule: schedule.value,
+      team: team.value,
+    });
   } catch (e) {
     error.value = errorMessage(e);
   }
+}
+
+function onDelete() {
+  if (!schedule.value) return;
+
+  const key = monthKey(schedule.value);
+  if (!confirm(`Delete ${formatMonth(key)} for everyone from this browser? Your calendar is not changed.`)) return;
+
+  months.value = deleteMonth(key);
+  const latest = Object.keys(months.value).sort().at(-1);
+  if (latest) openSaved(latest);
+  else schedule.value = null;
 }
 
 function onExport() {
@@ -123,6 +158,8 @@ async function onFile(event: Event) {
   fileName.value = file.name;
   fragments.value = [];
   labels.value = [];
+  team.value = [];
+  unreadable.value = [];
   selected.value = '';
   schedule.value = null;
   error.value = '';
@@ -131,11 +168,25 @@ async function onFile(event: Event) {
   try {
     fragments.value = await readPdf(file);
     labels.value = await employeeLabels(fragments.value);
+    await readTeam();
   } catch (e) {
     error.value = errorMessage(e);
   } finally {
     reading.value = false;
   }
+}
+
+/** One unreadable row must not keep the user from importing their own. */
+async function readTeam() {
+  const people: PersonMonth[] = [];
+  for (const label of labels.value) {
+    try {
+      people.push({ label, schedule: await parseSchedule(fragments.value, label) });
+    } catch (e) {
+      unreadable.value.push(`${label}: ${errorMessage(e)}`);
+    }
+  }
+  team.value = people;
 }
 
 async function onSelect() {
@@ -210,8 +261,24 @@ function describe(assignment: DayAssignment): string {
 </script>
 
 <template>
-  <main>
+  <main v-if="page === '#statistics'" class="wide">
     <h1>Shiftplanner</h1>
+    <PageTabs current="statistics" />
+
+    <TeamStatistics
+      v-if="ready && Object.keys(months).length"
+      :months="months"
+      :format-month="formatMonth"
+    />
+    <p v-else-if="ready" class="card">
+      There are no saved months yet. <a href="#">Import a schedule</a> and save it first.
+    </p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+  </main>
+
+  <main v-else>
+    <h1>Shiftplanner</h1>
+    <PageTabs current="schedule" />
 
     <section v-if="nextShift" class="card next" aria-labelledby="next-title">
       <h2 id="next-title">Next shift</h2>
@@ -248,7 +315,10 @@ function describe(assignment: DayAssignment): string {
         <p v-if="savedVersion && !changes" class="warning">
           The saved version of this month belongs to {{ savedVersion.label }}. Saving replaces it.
         </p>
-        <p v-else-if="changes && !changes.length" role="status">✓ This month is saved.</p>
+        <p v-else-if="!needsSave" role="status">✓ This month is saved.</p>
+        <p v-else-if="changes && !changes.length">
+          Your shifts are unchanged, but the team's shifts are new or different.
+        </p>
         <template v-else-if="changes">
           <h3>Changes since the saved version</h3>
           <ul>
@@ -258,9 +328,18 @@ function describe(assignment: DayAssignment): string {
           </ul>
         </template>
         <p v-else>Check the month below, then save it on this device.</p>
-        <button v-if="!changes || changes.length" type="button" class="button primary" @click="onSave">
-          {{ savedVersion ? 'Replace saved month' : 'Save month' }}
-        </button>
+        <div v-if="unreadable.length" class="warning">
+          These people could not be read and are missing from the statistics:
+          <ul>
+            <li v-for="problem in unreadable" :key="problem">{{ problem }}</li>
+          </ul>
+        </div>
+        <template v-if="needsSave">
+          <p class="muted">Saves the shifts of everyone in this PDF, in this browser only.</p>
+          <button type="button" class="button primary" @click="onSave">
+            {{ savedVersion ? 'Replace saved month' : 'Save month' }}
+          </button>
+        </template>
       </div>
     </section>
 
@@ -284,7 +363,7 @@ function describe(assignment: DayAssignment): string {
         <div>
           <h2 id="month-title">{{ formatMonth(monthKey(schedule)) }}</h2>
           <p class="muted">
-            {{ shiftCount }} {{ shiftCount === 1 ? 'shift' : 'shifts' }}{{ imported && (!changes || changes.length) ? ' · not saved yet' : '' }}
+            {{ shiftCount }} {{ shiftCount === 1 ? 'shift' : 'shifts' }}{{ needsSave ? ' · not saved yet' : '' }}
           </p>
         </div>
         <button v-if="shiftCount" type="button" class="button" @click="onExport">
@@ -331,6 +410,10 @@ function describe(assignment: DayAssignment): string {
           </tr>
         </tbody>
       </table>
+
+      <button v-if="!imported" type="button" class="button delete" @click="onDelete">
+        Delete this month
+      </button>
     </section>
   </main>
 </template>
@@ -370,6 +453,14 @@ main {
   max-width: 40rem;
   margin: 0 auto;
   padding: 1rem;
+}
+
+main.wide {
+  max-width: 60rem;
+}
+
+a {
+  color: var(--accent);
 }
 
 h1,
@@ -442,8 +533,17 @@ nav .button[aria-current] {
   background: var(--accent);
 }
 
+a.button:not(.primary, [aria-current]) {
+  color: inherit;
+}
+
 a.button {
   text-decoration: none;
+}
+
+.delete {
+  margin-top: 0.75rem;
+  color: var(--error);
 }
 
 .calendar {

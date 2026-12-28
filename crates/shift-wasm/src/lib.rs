@@ -4,6 +4,7 @@ use shift_core::calendar;
 use shift_core::parser::{self, ParseError, TextFragment};
 use shift_core::reconciliation::compare;
 use shift_core::schedule::MonthlySchedule;
+use shift_core::statistics;
 use wasm_bindgen::prelude::*;
 
 /// Lists the row labels so the user can pick their own.
@@ -60,4 +61,12 @@ pub fn calendar_file(schedule: JsValue, created_ms: f64) -> Result<String, JsVal
     let schedule: MonthlySchedule = from_value(schedule)?;
 
     Ok(calendar::calendar_file(&schedule, created_ms as i64))
+}
+
+/// Adds up one person's months.
+#[wasm_bindgen]
+pub fn statistics(schedules: JsValue) -> Result<JsValue, JsValue> {
+    let schedules: Vec<MonthlySchedule> = from_value(schedules)?;
+
+    Ok(to_value(&statistics::statistics(&schedules))?)
 }
