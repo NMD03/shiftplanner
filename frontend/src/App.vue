@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import AlarmSettings from './components/AlarmSettings.vue';
 import { readPdf } from './services/pdf';
+import { alarmPreferences } from './services/preferences';
 import { loadMonths, monthKey, saveMonth } from './services/storage';
 import {
   alarmTimes,
@@ -10,42 +12,28 @@ import {
   errorMessage,
   loadWasm,
   parseSchedule,
-  type AlarmPreferences,
   type DayAssignment,
   type MonthlySchedule,
   type ScheduleChange,
   type TextFragment,
 } from './services/wasm';
 
+const ready = ref(false);
+const reading = ref(false);
+const fileName = ref('');
 const fragments = shallowRef<TextFragment[]>([]);
 const labels = ref<string[]>([]);
 const selected = ref('');
 const schedule = shallowRef<MonthlySchedule | null>(null);
 const error = ref('');
-
-const PREFERENCES_KEY = 'alarm-preferences';
-const MAX_MINUTES = 1440;
-
-// An empty input is ''.
-const preferences = reactive<Record<keyof AlarmPreferences, number | ''>>(
-  JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? 'null') ?? {
-    preparation_minutes: '',
-    commute_minutes: '',
-    buffer_minutes: '',
-  },
-);
-watch(preferences, () => localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences)));
-
-const alarms = computed(() => {
-  const complete = Object.values(preferences).every(
-    (value) => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MAX_MINUTES,
-  );
-  if (!schedule.value || !complete) return null;
-
-  return alarmTimes(schedule.value, { ...preferences } as AlarmPreferences);
-});
-
 const months = shallowRef(loadMonths());
+const now = ref(new Date());
+
+const alarms = computed(() =>
+  schedule.value && alarmPreferences.value
+    ? alarmTimes(schedule.value, alarmPreferences.value)
+    : null,
+);
 
 // A person is only selected while a month from a PDF is shown, not for a saved month.
 const imported = computed(() => selected.value !== '' && schedule.value !== null);
@@ -56,11 +44,38 @@ const changes = computed(() => {
   return compareSchedules(savedVersion.value.schedule, schedule.value);
 });
 
+const shiftCount = computed(
+  () => schedule.value?.days.filter((day) => day.assignment.type === 'Work').length ?? 0,
+);
+
+/** The first shift in the saved months that has not ended yet. */
+const nextShift = computed(() => {
+  if (!ready.value) return null;
+
+  for (const key of Object.keys(months.value).sort()) {
+    const saved = months.value[key].schedule;
+    const index = saved.days.findIndex((day) => {
+      if (day.assignment.type !== 'Work') return false;
+      const end = new Date(`${day.date}T00:00`);
+      end.setMinutes(day.assignment.end_minutes);
+      return end > now.value;
+    });
+    if (index === -1) continue;
+
+    const alarm = alarmPreferences.value && alarmTimes(saved, alarmPreferences.value)[index];
+    return { day: saved.days[index], alarm };
+  }
+  return null;
+});
+
 onMounted(async () => {
+  // A page left open overnight would otherwise still show yesterday.
+  document.addEventListener('visibilitychange', () => (now.value = new Date()));
+
   try {
     await loadWasm();
-    const now = new Date();
-    const current = monthKey({ year: now.getFullYear(), month: now.getMonth() + 1, days: [] });
+    ready.value = true;
+    const current = today().slice(0, 7);
     const latest = Object.keys(months.value).sort().at(-1);
     if (months.value[current]) openSaved(current);
     else if (latest) openSaved(latest);
@@ -85,10 +100,6 @@ function onSave() {
   }
 }
 
-const hasShifts = computed(() =>
-  schedule.value?.days.some((day) => day.assignment.type === 'Work'),
-);
-
 function onExport() {
   if (!schedule.value) return;
 
@@ -102,19 +113,27 @@ function onExport() {
 }
 
 async function onFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  // Otherwise choosing the same file again would not trigger a change.
+  input.value = '';
+
+  fileName.value = file.name;
   fragments.value = [];
   labels.value = [];
   selected.value = '';
   schedule.value = null;
   error.value = '';
-  if (!file) return;
+  reading.value = true;
 
   try {
     fragments.value = await readPdf(file);
     labels.value = await employeeLabels(fragments.value);
   } catch (e) {
     error.value = errorMessage(e);
+  } finally {
+    reading.value = false;
   }
 }
 
@@ -129,6 +148,11 @@ async function onSelect() {
   }
 }
 
+function today(): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.value.getFullYear()}-${pad(now.value.getMonth() + 1)}-${pad(now.value.getDate())}`;
+}
+
 function formatDate(date: string): string {
   // Without a time, JavaScript would read the date as UTC and could show the day before.
   return new Date(`${date}T00:00`).toLocaleDateString(undefined, {
@@ -136,6 +160,17 @@ function formatDate(date: string): string {
     day: 'numeric',
     month: 'short',
   });
+}
+
+function formatMonth(key: string): string {
+  return new Date(`${key}-01T00:00`).toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function isWeekend(date: string): boolean {
+  return [0, 6].includes(new Date(`${date}T00:00`).getDay());
 }
 
 function formatTime(minutes: number): string {
@@ -177,142 +212,356 @@ function describe(assignment: DayAssignment): string {
   <main>
     <h1>Shiftplanner</h1>
 
-    <label>
-      Schedule PDF
-      <input type="file" accept="application/pdf" @change="onFile" />
-    </label>
+    <section v-if="nextShift" class="card next" aria-labelledby="next-title">
+      <h2 id="next-title">Next shift</h2>
+      <p class="big">{{ formatDate(nextShift.day.date) }}, {{ describe(nextShift.day.assignment) }}</p>
+      <p>
+        Code {{ nextShift.day.code }}
+        <template v-if="nextShift.alarm">
+          · Wake up at <strong>{{ formatAlarm(nextShift.alarm, nextShift.day.date) }}</strong>
+        </template>
+      </p>
+    </section>
 
-    <label v-if="labels.length">
-      Your name
-      <select v-model="selected" @change="onSelect">
-        <option value="" disabled>Please choose</option>
-        <option v-for="label in labels" :key="label">{{ label }}</option>
-      </select>
-    </label>
+    <section class="card" aria-labelledby="import-title">
+      <h2 id="import-title">Import a schedule</h2>
+      <p class="muted">The PDF is read on this device and not uploaded.</p>
+      <label class="button primary">
+        Choose PDF
+        <input class="visually-hidden" type="file" accept="application/pdf" @change="onFile" />
+      </label>
+      <span v-if="fileName" class="file">{{ fileName }}</span>
+      <p v-if="reading" role="status">Reading the PDF…</p>
 
-    <fieldset>
-      <legend>Alarm times in minutes</legend>
-      <label>
-        Getting ready
-        <input v-model="preferences.preparation_minutes" type="number" min="0" :max="MAX_MINUTES" />
+      <label v-if="labels.length" class="person">
+        Who are you?
+        <select v-model="selected" @change="onSelect">
+          <option value="" disabled>Choose your name</option>
+          <option v-for="label in labels" :key="label">{{ label }}</option>
+        </select>
       </label>
-      <label>
-        Commute
-        <input v-model="preferences.commute_minutes" type="number" min="0" :max="MAX_MINUTES" />
-      </label>
-      <label>
-        Buffer
-        <input v-model="preferences.buffer_minutes" type="number" min="0" :max="MAX_MINUTES" />
-      </label>
-    </fieldset>
+
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+
+      <div v-if="imported" class="review">
+        <p v-if="savedVersion && !changes" class="warning">
+          The saved version of this month belongs to {{ savedVersion.label }}. Saving replaces it.
+        </p>
+        <p v-else-if="changes && !changes.length" role="status">✓ This month is saved.</p>
+        <template v-else-if="changes">
+          <h3>Changes since the saved version</h3>
+          <ul>
+            <li v-for="change in changes" :key="change.new.date">
+              {{ formatDate(change.new.date) }}: {{ describeChange(change) }}
+            </li>
+          </ul>
+        </template>
+        <p v-else>Check the month below, then save it on this device.</p>
+        <button v-if="!changes || changes.length" type="button" class="button primary" @click="onSave">
+          {{ savedVersion ? 'Replace saved month' : 'Save month' }}
+        </button>
+      </div>
+    </section>
+
+    <AlarmSettings />
 
     <nav v-if="Object.keys(months).length" aria-label="Saved months">
-      Saved months:
-      <button v-for="key in Object.keys(months).sort()" :key="key" type="button" @click="openSaved(key)">
-        {{ key }}
+      <button
+        v-for="key in Object.keys(months).sort()"
+        :key="key"
+        type="button"
+        class="button"
+        :aria-current="!imported && schedule && monthKey(schedule) === key ? 'true' : undefined"
+        @click="openSaved(key)"
+      >
+        {{ formatMonth(key) }}
       </button>
     </nav>
 
-    <section v-if="imported">
-      <p v-if="savedVersion && !changes">
-        The saved version of this month belongs to {{ savedVersion.label }}. Saving replaces it.
-      </p>
-      <p v-else-if="changes && !changes.length" role="status">This month is saved.</p>
-      <template v-else-if="changes">
-        <h2>Changes since the saved version</h2>
-        <ul>
-          <li v-for="change in changes" :key="change.new.date">
-            {{ formatDate(change.new.date) }}: {{ describeChange(change) }}
-          </li>
-        </ul>
-      </template>
-      <button v-if="!changes || changes.length" type="button" @click="onSave">
-        {{ savedVersion ? 'Replace saved month' : 'Save month' }}
-      </button>
+    <section v-if="schedule" class="card" aria-labelledby="month-title">
+      <header>
+        <div>
+          <h2 id="month-title">{{ formatMonth(monthKey(schedule)) }}</h2>
+          <p class="muted">
+            {{ shiftCount }} {{ shiftCount === 1 ? 'shift' : 'shifts' }}{{ imported && (!changes || changes.length) ? ' · not saved yet' : '' }}
+          </p>
+        </div>
+        <button v-if="shiftCount" type="button" class="button" @click="onExport">
+          Download calendar file
+        </button>
+      </header>
+
+      <table aria-labelledby="month-title">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Code</th>
+            <th scope="col">Shift</th>
+            <th v-if="alarms" scope="col">Alarm</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(day, index) in schedule.days"
+            :key="day.date"
+            :class="[day.assignment.type, { weekend: isWeekend(day.date) }]"
+            :aria-current="day.date === today() ? 'date' : undefined"
+          >
+            <td>{{ formatDate(day.date) }}</td>
+            <td><span v-if="day.code" class="code">{{ day.code }}</span></td>
+            <td>{{ describe(day.assignment) }}</td>
+            <td v-if="alarms">{{ formatAlarm(alarms[index], day.date) }}</td>
+          </tr>
+        </tbody>
+      </table>
     </section>
-
-    <p v-if="hasShifts">
-      <button type="button" @click="onExport">Download calendar file</button>
-    </p>
-
-    <p v-if="schedule && !alarms">
-      Enter all three alarm times as whole minutes (0 to {{ MAX_MINUTES }}) to see when to wake up.
-    </p>
-
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-
-    <table v-if="schedule">
-      <caption>{{ schedule.month }}/{{ schedule.year }}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Date</th>
-          <th scope="col">Code</th>
-          <th scope="col">Shift</th>
-          <th v-if="alarms" scope="col">Alarm</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(day, index) in schedule.days" :key="day.date" :class="day.assignment.type">
-          <td>{{ formatDate(day.date) }}</td>
-          <td>{{ day.code }}</td>
-          <td>{{ describe(day.assignment) }}</td>
-          <td v-if="alarms">{{ formatAlarm(alarms[index], day.date) }}</td>
-        </tr>
-      </tbody>
-    </table>
   </main>
 </template>
 
 <style>
 :root {
   color-scheme: light dark;
+  --page: light-dark(#f3f5f7, #14181b);
+  --card: light-dark(#ffffff, #1f2529);
+  --text: light-dark(#1b2226, #e8edf0);
+  --muted: light-dark(#56636b, #a3b0b8);
+  --line: light-dark(#d9dfe3, #364047);
+  --accent: light-dark(#0b6b66, #6fd0c8);
+  --on-accent: light-dark(#ffffff, #0d2523);
+  --shift: light-dark(#d5eeeb, #1d4845);
+  --vacation: light-dark(#fde9c4, #55401a);
+  --error: light-dark(#b00020, #ff9a9a);
   font-family: system-ui, sans-serif;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--page);
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
 }
 
 main {
-  max-width: 32rem;
+  display: grid;
+  gap: 1rem;
+  max-width: 40rem;
   margin: 0 auto;
   padding: 1rem;
 }
 
-label {
-  display: block;
-  margin-block: 1rem;
+h1,
+h2,
+h3,
+p {
+  margin: 0;
 }
 
-button {
+h1 {
+  font-size: 1.4rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+}
+
+h3 {
   font-size: 1rem;
 }
 
-input,
+ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.card {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+.next {
+  border-color: transparent;
+  background: var(--shift);
+}
+
+.next h2 {
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.big {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.button {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  cursor: pointer;
+}
+
+.primary,
+nav .button[aria-current] {
+  border-color: transparent;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+label.button {
+  position: relative;
+  margin-top: 0.75rem;
+}
+
+:focus-visible,
+label.button:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input[type='number'],
 select {
-  display: block;
-  margin-top: 0.25rem;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  /* Below 16px, iPhones zoom in when a field is selected. */
+  font: inherit;
   font-size: 1rem;
+  color: inherit;
+  background: var(--card);
+}
+
+.file {
+  margin-left: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.person {
+  display: block;
+  margin-top: 1rem;
+}
+
+.person select {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.review {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.warning {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--vacation);
+}
+
+.error {
+  margin-top: 0.75rem;
+  color: var(--error);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-}
-
-caption {
-  font-weight: bold;
-  text-align: left;
+  font-variant-numeric: tabular-nums;
 }
 
 th,
 td {
-  padding: 0.4rem;
+  padding: 0.45rem 0.35rem;
   text-align: left;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-bottom: 1px solid var(--line);
 }
 
-.Work {
+th {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:not(.Work) {
+  color: var(--muted);
+}
+
+.weekend {
+  background: var(--page);
+}
+
+tr[aria-current='date'] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+tr[aria-current='date'] td:first-child {
+  font-weight: 700;
+}
+
+.code {
+  display: inline-block;
+  min-width: 2.25rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  text-align: center;
+}
+
+.Work .code {
   font-weight: 600;
+  background: var(--shift);
 }
 
-.error {
-  color: light-dark(#b00020, #ff8a8a);
+.Vacation .code {
+  color: var(--text);
+  background: var(--vacation);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 </style>

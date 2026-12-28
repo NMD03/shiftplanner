@@ -32,11 +32,14 @@ export interface MonthlySchedule {
   days: ScheduledShift[];
 }
 
-export interface AlarmPreferences {
-  preparation_minutes: number;
-  commute_minutes: number;
-  buffer_minutes: number;
-}
+export type AlarmPreferences =
+  | {
+      type: 'Parts';
+      preparation_minutes: number;
+      commute_minutes: number;
+      buffer_minutes: number;
+    }
+  | { type: 'Total'; total_minutes: number };
 
 export interface ScheduleChange {
   kind: 'ShiftAdded' | 'ShiftChanged' | 'ShiftRemoved' | 'EntryMissing' | 'NonWorkingDay';

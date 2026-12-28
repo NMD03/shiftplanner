@@ -43,7 +43,9 @@ test('parses a schedule', () => {
 });
 
 test('calculates alarm times', () => {
-  const alarms = alarm_times(parse_schedule(page, 'Person A'), {
+  const schedule = parse_schedule(page, 'Person A');
+  const alarms = alarm_times(schedule, {
+    type: 'Parts',
     preparation_minutes: 45,
     commute_minutes: 30,
     buffer_minutes: 15,
@@ -52,6 +54,7 @@ test('calculates alarm times', () => {
   assert.equal(alarms.length, 31);
   assert.equal(alarms[0], '2027-01-01T06:00:00');
   assert.equal(alarms[1], undefined);
+  assert.equal(alarm_times(schedule, { type: 'Total', total_minutes: 100 })[0], '2027-01-01T05:50:00');
 });
 
 test('compares two versions', () => {
