@@ -3,6 +3,7 @@ import { computed, onMounted, ref, shallowRef } from 'vue';
 import AlarmSettings from './components/AlarmSettings.vue';
 import { readPdf } from './services/pdf';
 import { alarmPreferences } from './services/preferences';
+import { hasShortcuts, shortcutLink } from './services/shortcuts';
 import { loadMonths, monthKey, saveMonth } from './services/storage';
 import {
   alarmTimes,
@@ -291,6 +292,15 @@ function describe(assignment: DayAssignment): string {
         </button>
       </header>
 
+      <div v-if="hasShortcuts" class="calendar">
+        <a class="button primary" :href="shortcutLink(schedule, 'add')">Add to calendar</a>
+        <a class="button" :href="shortcutLink(schedule, 'remove')">Remove from calendar</a>
+        <p class="muted">
+          Both first delete everything in your “Shifts” calendar for this month. They need the Shortcut
+          “Shiftplanner”, which you set up once.
+        </p>
+      </div>
+
       <table aria-labelledby="month-title">
         <thead>
           <tr>
@@ -423,6 +433,17 @@ nav .button[aria-current] {
   border-color: transparent;
   color: var(--on-accent);
   background: var(--accent);
+}
+
+a.button {
+  text-decoration: none;
+}
+
+.calendar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
 }
 
 label.button {
