@@ -318,7 +318,14 @@ function describe(assignment: DayAssignment): string {
             :aria-current="day.date === today() ? 'date' : undefined"
           >
             <td>{{ formatDate(day.date) }}</td>
-            <td><span v-if="day.code" class="code">{{ day.code }}</span></td>
+            <td>
+              <span
+                v-if="day.code"
+                class="code"
+                :data-minutes="day.assignment.type === 'Work' ? day.assignment.paid_minutes : undefined"
+                >{{ day.code }}</span
+              >
+            </td>
             <td>{{ describe(day.assignment) }}</td>
             <td v-if="alarms">{{ formatAlarm(alarms[index], day.date) }}</td>
           </tr>
@@ -574,7 +581,33 @@ tr[aria-current='date'] td:first-child {
 
 .Vacation .code {
   color: var(--text);
-  background: var(--vacation);
+  background: light-dark(#e4d9f7, #4a3a6b);
+}
+
+/* Colors of the printed shift list, by paid time. */
+.code[data-minutes='240'] {
+  color: #14210c;
+  background: #8fbc73;
+}
+
+.code[data-minutes='360'] {
+  color: #262200;
+  background: #f5e100;
+}
+
+.code[data-minutes='450'] {
+  color: #33170a;
+  background: #f0b090;
+}
+
+.code[data-minutes='480'] {
+  color: #ffffff;
+  background: #0a6cb0;
+}
+
+.code[data-minutes='510'] {
+  color: #ffffff;
+  background: #c8102e;
 }
 
 .visually-hidden {
