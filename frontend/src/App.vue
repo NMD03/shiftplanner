@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import AlarmSettings from './components/AlarmSettings.vue';
+import BackupCard from './components/BackupCard.vue';
 import PageTabs from './components/PageTabs.vue';
 import SetAlarms from './components/SetAlarms.vue';
 import TeamStatistics from './components/TeamStatistics.vue';
 import { readPdf } from './services/pdf';
 import { alarmPreferences } from './services/preferences';
 import { hasShortcuts, shortcutLink } from './services/shortcuts';
-import { deleteMonth, loadMonths, monthKey, saveMonth, type PersonMonth } from './services/storage';
+import { deleteMonth, loadMonths, monthKey, saveMonth, type PersonMonth, type SavedMonths } from './services/storage';
 import {
   alarmTimes,
   calendarFile,
@@ -100,14 +101,24 @@ onMounted(async () => {
   try {
     await loadWasm();
     ready.value = true;
-    const current = today().slice(0, 7);
-    const latest = Object.keys(months.value).sort().at(-1);
-    if (months.value[current]) openSaved(current);
-    else if (latest) openSaved(latest);
+    openCurrent();
   } catch (e) {
     error.value = errorMessage(e);
   }
 });
+
+/** This month if it is saved, otherwise the latest one. */
+function openCurrent() {
+  const current = today().slice(0, 7);
+  const latest = Object.keys(months.value).sort().at(-1);
+  if (months.value[current]) openSaved(current);
+  else if (latest) openSaved(latest);
+}
+
+function onBackupLoaded(loaded: SavedMonths) {
+  months.value = loaded;
+  openCurrent();
+}
 
 function openSaved(key: string) {
   editing.value = false;
@@ -507,6 +518,8 @@ function describe(assignment: DayAssignment): string {
         Delete this month
       </button>
     </section>
+
+    <BackupCard v-if="ready" :months="months" :format-month="formatMonth" @loaded="onBackupLoaded" />
   </main>
 </template>
 

@@ -135,6 +135,14 @@ export function changeDay(schedule: MonthlySchedule, index: number, code: string
   return { ...schedule_from_codes(schedule.year, schedule.month, codes), hours: schedule.hours };
 }
 
+/** Throws if the data, for example from a file, is not a valid month. */
+export function checkSchedule(schedule: MonthlySchedule): MonthlySchedule {
+  // Rust checks the types here, and the codes and number of days below.
+  statistics([schedule]);
+  const codes = schedule.days.map((day) => day.code);
+  return { ...schedule_from_codes(schedule.year, schedule.month, codes), hours: schedule.hours };
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
 

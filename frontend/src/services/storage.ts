@@ -26,10 +26,15 @@ export function loadMonths(): SavedMonths {
   return JSON.parse(localStorage.getItem(KEY) ?? '{}');
 }
 
-// Both functions read again first, so that changes from another tab are kept.
+// These functions read again first, so that changes from another tab are kept.
 
 export function saveMonth(month: SavedMonth): SavedMonths {
-  const months = { ...loadMonths(), [monthKey(month.schedule)]: month };
+  return saveMonths({ [monthKey(month.schedule)]: month });
+}
+
+/** Replaces these months and keeps the others. */
+export function saveMonths(changed: SavedMonths): SavedMonths {
+  const months = { ...loadMonths(), ...changed };
   localStorage.setItem(KEY, JSON.stringify(months));
   return months;
 }

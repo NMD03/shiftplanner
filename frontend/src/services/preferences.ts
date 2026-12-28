@@ -5,7 +5,7 @@ const KEY = 'alarm-preferences';
 export const MAX_MINUTES = 1440;
 
 /** Both variants are kept, so switching between them does not lose numbers. An empty input is ''. */
-interface AlarmForm {
+export interface AlarmForm {
   mode: 'parts' | 'total';
   preparation_minutes: number | '';
   commute_minutes: number | '';
