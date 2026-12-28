@@ -1,13 +1,16 @@
+use serde::Serialize;
+
 use crate::schedule::{DayAssignment, MonthlySchedule, ScheduledShift};
 
 /// One day that differs between two versions of a schedule.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct ScheduleChange<'a> {
+    pub kind: ChangeKind,
     pub old: &'a ScheduledShift,
     pub new: &'a ScheduledShift,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub enum ChangeKind {
     ShiftAdded,
     ShiftChanged,
@@ -18,15 +21,13 @@ pub enum ChangeKind {
     NonWorkingDay,
 }
 
-impl ScheduleChange<'_> {
-    pub fn kind(&self) -> ChangeKind {
-        match (&self.old.assignment, &self.new.assignment) {
-            (_, DayAssignment::Unassigned) => ChangeKind::EntryMissing,
-            (DayAssignment::Work(_), DayAssignment::Work(_)) => ChangeKind::ShiftChanged,
-            (_, DayAssignment::Work(_)) => ChangeKind::ShiftAdded,
-            (DayAssignment::Work(_), _) => ChangeKind::ShiftRemoved,
-            _ => ChangeKind::NonWorkingDay,
-        }
+fn change_kind(old: &DayAssignment, new: &DayAssignment) -> ChangeKind {
+    match (old, new) {
+        (_, DayAssignment::Unassigned) => ChangeKind::EntryMissing,
+        (DayAssignment::Work(_), DayAssignment::Work(_)) => ChangeKind::ShiftChanged,
+        (_, DayAssignment::Work(_)) => ChangeKind::ShiftAdded,
+        (DayAssignment::Work(_), _) => ChangeKind::ShiftRemoved,
+        _ => ChangeKind::NonWorkingDay,
     }
 }
 
@@ -44,7 +45,11 @@ pub fn compare<'a>(
         .iter()
         .zip(&new.days)
         .filter(|(old, new)| old != new)
-        .map(|(old, new)| ScheduleChange { old, new })
+        .map(|(old, new)| ScheduleChange {
+            kind: change_kind(&old.assignment, &new.assignment),
+            old,
+            new,
+        })
         .collect();
 
     Some(changes)
@@ -68,8 +73,8 @@ mod tests {
 
         let changes = compare(&old, &new).unwrap();
         let found: Vec<_> = changes
-            .iter()
-            .map(|c| (c.new.date.to_string(), c.kind()))
+            .into_iter()
+            .map(|c| (c.new.date.to_string(), c.kind))
             .collect();
 
         assert_eq!(

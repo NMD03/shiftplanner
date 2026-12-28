@@ -1,6 +1,7 @@
 use serde_wasm_bindgen::{from_value, to_value};
 use shift_core::alarm::{AlarmPreferences, alarm_time};
 use shift_core::parser::{self, ParseError, TextFragment};
+use shift_core::reconciliation::compare;
 use shift_core::schedule::MonthlySchedule;
 use wasm_bindgen::prelude::*;
 
@@ -41,4 +42,13 @@ pub fn alarm_times(schedule: JsValue, preferences: JsValue) -> Result<JsValue, J
         .collect();
 
     Ok(to_value(&alarms)?)
+}
+
+/// Lists the days that differ, `undefined` if the schedules are for different months.
+#[wasm_bindgen]
+pub fn compare_schedules(old: JsValue, new: JsValue) -> Result<JsValue, JsValue> {
+    let old: MonthlySchedule = from_value(old)?;
+    let new: MonthlySchedule = from_value(new)?;
+
+    Ok(to_value(&compare(&old, &new))?)
 }

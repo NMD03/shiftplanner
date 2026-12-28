@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { alarm_times, employee_labels, initSync, parse_schedule } from './pkg/shift_wasm.js';
+import { alarm_times, compare_schedules, employee_labels, initSync, parse_schedule } from './pkg/shift_wasm.js';
 
 initSync({ module: readFileSync(new URL('./pkg/shift_wasm_bg.wasm', import.meta.url)) });
 
@@ -45,6 +45,19 @@ test('calculates alarm times', () => {
   assert.equal(alarms.length, 31);
   assert.equal(alarms[0], '2027-01-01T06:00:00');
   assert.equal(alarms[1], undefined);
+});
+
+test('compares two versions', () => {
+  const old = parse_schedule(page, 'Person A');
+  const changed = page.map((f) => (f.text === 'F1' ? { ...f, text: 'F6' } : f));
+
+  const changes = compare_schedules(old, parse_schedule(changed, 'Person A'));
+
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].kind, 'ShiftChanged');
+  assert.equal(changes[0].old.code, 'F1');
+  assert.equal(changes[0].new.code, 'F6');
+  assert.deepEqual(compare_schedules(old, old), []);
 });
 
 test('throws readable errors', () => {

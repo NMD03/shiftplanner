@@ -1,5 +1,6 @@
 import init, {
   alarm_times,
+  compare_schedules,
   employee_labels,
   parse_schedule,
 } from '../../../crates/shift-wasm/pkg/shift_wasm.js';
@@ -36,6 +37,12 @@ export interface AlarmPreferences {
   buffer_minutes: number;
 }
 
+export interface ScheduleChange {
+  kind: 'ShiftAdded' | 'ShiftChanged' | 'ShiftRemoved' | 'EntryMissing' | 'NonWorkingDay';
+  old: ScheduledShift;
+  new: ScheduledShift;
+}
+
 type ScheduleError =
   | { type: 'InvalidMonth'; year: number; month: number }
   | { type: 'WrongDayCount'; expected: number; found: number }
@@ -46,8 +53,15 @@ type ParseError =
   | { type: 'Schedule'; detail: ScheduleError }
   | { type: 'HoursMismatch'; detail: { date: string; code: string; hours: string } };
 
+let loading: Promise<unknown> | undefined;
+
+/** Must finish before any function below that is not async is called. */
+export async function loadWasm(): Promise<void> {
+  await (loading ??= init());
+}
+
 export async function employeeLabels(fragments: TextFragment[]): Promise<string[]> {
-  await init();
+  await loadWasm();
   return employee_labels(fragments);
 }
 
@@ -55,16 +69,21 @@ export async function parseSchedule(
   fragments: TextFragment[],
   label: string,
 ): Promise<MonthlySchedule> {
-  await init();
+  await loadWasm();
   return parse_schedule(fragments, label);
 }
 
-/** One entry per day. Not async: a schedule only exists after parseSchedule has loaded the WebAssembly. */
+/** One entry per day. */
 export function alarmTimes(
   schedule: MonthlySchedule,
   preferences: AlarmPreferences,
 ): (string | undefined)[] {
   return alarm_times(schedule, preferences);
+}
+
+/** Both schedules must be for the same month. */
+export function compareSchedules(old: MonthlySchedule, new_: MonthlySchedule): ScheduleChange[] {
+  return compare_schedules(old, new_);
 }
 
 export function errorMessage(error: unknown): string {

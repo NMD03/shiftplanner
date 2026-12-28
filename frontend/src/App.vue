@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { readPdf } from './services/pdf';
+import { loadMonths, monthKey, saveMonth } from './services/storage';
 import {
   alarmTimes,
+  compareSchedules,
   employeeLabels,
   errorMessage,
+  loadWasm,
   parseSchedule,
   type AlarmPreferences,
   type DayAssignment,
   type MonthlySchedule,
+  type ScheduleChange,
   type TextFragment,
 } from './services/wasm';
 
@@ -39,6 +43,46 @@ const alarms = computed(() => {
 
   return alarmTimes(schedule.value, { ...preferences } as AlarmPreferences);
 });
+
+const months = shallowRef(loadMonths());
+
+// A person is only selected while a month from a PDF is shown, not for a saved month.
+const imported = computed(() => selected.value !== '' && schedule.value !== null);
+const savedVersion = computed(() => schedule.value && months.value[monthKey(schedule.value)]);
+const changes = computed(() => {
+  if (!imported.value || !schedule.value || savedVersion.value?.label !== selected.value) return null;
+
+  return compareSchedules(savedVersion.value.schedule, schedule.value);
+});
+
+onMounted(async () => {
+  try {
+    await loadWasm();
+    const now = new Date();
+    const current = monthKey({ year: now.getFullYear(), month: now.getMonth() + 1, days: [] });
+    const latest = Object.keys(months.value).sort().at(-1);
+    if (months.value[current]) openSaved(current);
+    else if (latest) openSaved(latest);
+  } catch (e) {
+    error.value = errorMessage(e);
+  }
+});
+
+function openSaved(key: string) {
+  selected.value = '';
+  error.value = '';
+  schedule.value = months.value[key].schedule;
+}
+
+function onSave() {
+  if (!schedule.value) return;
+
+  try {
+    months.value = saveMonth({ label: selected.value, schedule: schedule.value });
+  } catch (e) {
+    error.value = errorMessage(e);
+  }
+}
 
 async function onFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
@@ -90,6 +134,14 @@ function formatAlarm(alarm: string | undefined, day: string): string {
   return date === day ? shortTime : `${formatDate(date)}, ${shortTime}`;
 }
 
+function describeChange(change: ScheduleChange): string {
+  const from = change.old.code || 'no entry';
+  if (change.kind === 'EntryMissing') {
+    return `${from} → no entry. Please check: this is not a confirmed day off.`;
+  }
+  return `${from} → ${change.new.code}`;
+}
+
 function describe(assignment: DayAssignment): string {
   switch (assignment.type) {
     case 'Work':
@@ -137,6 +189,31 @@ function describe(assignment: DayAssignment): string {
       </label>
     </fieldset>
 
+    <nav v-if="Object.keys(months).length" aria-label="Saved months">
+      Saved months:
+      <button v-for="key in Object.keys(months).sort()" :key="key" type="button" @click="openSaved(key)">
+        {{ key }}
+      </button>
+    </nav>
+
+    <section v-if="imported">
+      <p v-if="savedVersion && !changes">
+        The saved version of this month belongs to {{ savedVersion.label }}. Saving replaces it.
+      </p>
+      <p v-else-if="changes && !changes.length" role="status">This month is saved.</p>
+      <template v-else-if="changes">
+        <h2>Changes since the saved version</h2>
+        <ul>
+          <li v-for="change in changes" :key="change.new.date">
+            {{ formatDate(change.new.date) }}: {{ describeChange(change) }}
+          </li>
+        </ul>
+      </template>
+      <button v-if="!changes || changes.length" type="button" @click="onSave">
+        {{ savedVersion ? 'Replace saved month' : 'Save month' }}
+      </button>
+    </section>
+
     <p v-if="schedule && !alarms">
       Enter all three alarm times as whole minutes (0 to {{ MAX_MINUTES }}) to see when to wake up.
     </p>
@@ -180,6 +257,10 @@ main {
 label {
   display: block;
   margin-block: 1rem;
+}
+
+button {
+  font-size: 1rem;
 }
 
 input,
