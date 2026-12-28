@@ -1,5 +1,7 @@
 use serde_wasm_bindgen::{from_value, to_value};
+use shift_core::alarm::{AlarmPreferences, alarm_time};
 use shift_core::parser::{self, ParseError, TextFragment};
+use shift_core::schedule::MonthlySchedule;
 use wasm_bindgen::prelude::*;
 
 /// Lists the row labels so the user can pick their own.
@@ -24,4 +26,19 @@ pub fn parse_schedule(fragments: JsValue, label: &str) -> Result<JsValue, JsValu
         Ok(schedule) => Ok(to_value(&schedule)?),
         Err(error) => Err(to_value(&error)?),
     }
+}
+
+/// Local wake-up time for each day of the schedule, `undefined` for days without a shift.
+#[wasm_bindgen]
+pub fn alarm_times(schedule: JsValue, preferences: JsValue) -> Result<JsValue, JsValue> {
+    let schedule: MonthlySchedule = from_value(schedule)?;
+    let preferences: AlarmPreferences = from_value(preferences)?;
+
+    let alarms: Vec<_> = schedule
+        .days
+        .iter()
+        .map(|day| alarm_time(day, &preferences))
+        .collect();
+
+    Ok(to_value(&alarms)?)
 }

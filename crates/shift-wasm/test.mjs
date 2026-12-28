@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { employee_labels, initSync, parse_schedule } from './pkg/shift_wasm.js';
+import { alarm_times, employee_labels, initSync, parse_schedule } from './pkg/shift_wasm.js';
 
 initSync({ module: readFileSync(new URL('./pkg/shift_wasm_bg.wasm', import.meta.url)) });
 
@@ -33,6 +33,18 @@ test('parses a schedule', () => {
     assignment: { type: 'Work', start_minutes: 450, end_minutes: 810, paid_minutes: 360 },
   });
   assert.deepEqual(schedule.days[1].assignment, { type: 'DayOff' });
+});
+
+test('calculates alarm times', () => {
+  const alarms = alarm_times(parse_schedule(page, 'Person A'), {
+    preparation_minutes: 45,
+    commute_minutes: 30,
+    buffer_minutes: 15,
+  });
+
+  assert.equal(alarms.length, 31);
+  assert.equal(alarms[0], '2027-01-01T06:00:00');
+  assert.equal(alarms[1], undefined);
 });
 
 test('throws readable errors', () => {

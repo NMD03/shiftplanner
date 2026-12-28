@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import { readPdf } from './services/pdf';
 import {
+  alarmTimes,
   employeeLabels,
   errorMessage,
   parseSchedule,
+  type AlarmPreferences,
   type DayAssignment,
   type MonthlySchedule,
   type TextFragment,
@@ -15,6 +17,28 @@ const labels = ref<string[]>([]);
 const selected = ref('');
 const schedule = shallowRef<MonthlySchedule | null>(null);
 const error = ref('');
+
+const PREFERENCES_KEY = 'alarm-preferences';
+const MAX_MINUTES = 1440;
+
+// An empty input is ''.
+const preferences = reactive<Record<keyof AlarmPreferences, number | ''>>(
+  JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? 'null') ?? {
+    preparation_minutes: '',
+    commute_minutes: '',
+    buffer_minutes: '',
+  },
+);
+watch(preferences, () => localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences)));
+
+const alarms = computed(() => {
+  const complete = Object.values(preferences).every(
+    (value) => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MAX_MINUTES,
+  );
+  if (!schedule.value || !complete) return null;
+
+  return alarmTimes(schedule.value, { ...preferences } as AlarmPreferences);
+});
 
 async function onFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
@@ -58,6 +82,14 @@ function formatTime(minutes: number): string {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
+function formatAlarm(alarm: string | undefined, day: string): string {
+  if (!alarm) return '';
+
+  const [date, time] = alarm.split('T');
+  const shortTime = time.slice(0, 5);
+  return date === day ? shortTime : `${formatDate(date)}, ${shortTime}`;
+}
+
 function describe(assignment: DayAssignment): string {
   switch (assignment.type) {
     case 'Work':
@@ -89,6 +121,26 @@ function describe(assignment: DayAssignment): string {
       </select>
     </label>
 
+    <fieldset>
+      <legend>Alarm times in minutes</legend>
+      <label>
+        Getting ready
+        <input v-model="preferences.preparation_minutes" type="number" min="0" :max="MAX_MINUTES" />
+      </label>
+      <label>
+        Commute
+        <input v-model="preferences.commute_minutes" type="number" min="0" :max="MAX_MINUTES" />
+      </label>
+      <label>
+        Buffer
+        <input v-model="preferences.buffer_minutes" type="number" min="0" :max="MAX_MINUTES" />
+      </label>
+    </fieldset>
+
+    <p v-if="schedule && !alarms">
+      Enter all three alarm times as whole minutes (0 to {{ MAX_MINUTES }}) to see when to wake up.
+    </p>
+
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <table v-if="schedule">
@@ -98,13 +150,15 @@ function describe(assignment: DayAssignment): string {
           <th scope="col">Date</th>
           <th scope="col">Code</th>
           <th scope="col">Shift</th>
+          <th v-if="alarms" scope="col">Alarm</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="day in schedule.days" :key="day.date" :class="day.assignment.type">
+        <tr v-for="(day, index) in schedule.days" :key="day.date" :class="day.assignment.type">
           <td>{{ formatDate(day.date) }}</td>
           <td>{{ day.code }}</td>
           <td>{{ describe(day.assignment) }}</td>
+          <td v-if="alarms">{{ formatAlarm(alarms[index], day.date) }}</td>
         </tr>
       </tbody>
     </table>

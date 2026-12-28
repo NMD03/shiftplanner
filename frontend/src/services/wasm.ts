@@ -1,4 +1,5 @@
 import init, {
+  alarm_times,
   employee_labels,
   parse_schedule,
 } from '../../../crates/shift-wasm/pkg/shift_wasm.js';
@@ -29,6 +30,12 @@ export interface MonthlySchedule {
   days: ScheduledShift[];
 }
 
+export interface AlarmPreferences {
+  preparation_minutes: number;
+  commute_minutes: number;
+  buffer_minutes: number;
+}
+
 type ScheduleError =
   | { type: 'InvalidMonth'; year: number; month: number }
   | { type: 'WrongDayCount'; expected: number; found: number }
@@ -50,6 +57,14 @@ export async function parseSchedule(
 ): Promise<MonthlySchedule> {
   await init();
   return parse_schedule(fragments, label);
+}
+
+/** One entry per day. Not async: a schedule only exists after parseSchedule has loaded the WebAssembly. */
+export function alarmTimes(
+  schedule: MonthlySchedule,
+  preferences: AlarmPreferences,
+): (string | undefined)[] {
+  return alarm_times(schedule, preferences);
 }
 
 export function errorMessage(error: unknown): string {

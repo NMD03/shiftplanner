@@ -1,9 +1,10 @@
 use chrono::{NaiveDateTime, NaiveTime, TimeDelta};
+use serde::Deserialize;
 
 use crate::schedule::{DayAssignment, ScheduledShift};
 
 /// The user's own times, in minutes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct AlarmPreferences {
     pub preparation_minutes: u16,
     pub commute_minutes: u16,
