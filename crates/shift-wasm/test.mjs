@@ -6,9 +6,11 @@ import {
   alarm_times,
   calendar_file,
   compare_schedules,
+  day_options,
   employee_labels,
   initSync,
   parse_schedule,
+  schedule_from_codes,
   statistics,
 } from './pkg/shift_wasm.js';
 
@@ -86,6 +88,19 @@ test('calculates statistics', () => {
     vacation_days: 0,
     codes: [{ code: 'F1', paid_minutes: 360, count: 1 }],
   });
+});
+
+test('builds a month from edited codes', () => {
+  const schedule = parse_schedule(page, 'Person A');
+  const codes = schedule.days.map((day) => day.code);
+  codes[1] = 'F2';
+
+  const edited = schedule_from_codes(schedule.year, schedule.month, codes);
+
+  assert.deepEqual(edited.days[0], schedule.days[0]);
+  assert.equal(edited.days[1].assignment.paid_minutes, 480);
+  assert.equal(day_options().length, 25);
+  assert.ok(day_options().every(([, assignment]) => assignment));
 });
 
 test('throws readable errors', () => {

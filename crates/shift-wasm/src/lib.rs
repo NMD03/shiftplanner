@@ -3,7 +3,8 @@ use shift_core::alarm::{AlarmPreferences, alarm_time};
 use shift_core::calendar;
 use shift_core::parser::{self, ParseError, TextFragment};
 use shift_core::reconciliation::compare;
-use shift_core::schedule::MonthlySchedule;
+use shift_core::schedule::{DayAssignment, MonthlySchedule};
+use shift_core::shift::SHIFT_CODES;
 use shift_core::statistics;
 use wasm_bindgen::prelude::*;
 
@@ -69,4 +70,27 @@ pub fn statistics(schedules: JsValue) -> Result<JsValue, JsValue> {
     let schedules: Vec<MonthlySchedule> = from_value(schedules)?;
 
     Ok(to_value(&statistics::statistics(&schedules))?)
+}
+
+/// Every code a day can have, as pairs of code and assignment.
+#[wasm_bindgen]
+pub fn day_options() -> Result<JsValue, JsValue> {
+    let options: Vec<_> = SHIFT_CODES
+        .into_iter()
+        .chain(["X", "U", ""])
+        .map(|code| (code, DayAssignment::from_code(code)))
+        .collect();
+
+    Ok(to_value(&options)?)
+}
+
+/// Builds a month from one code per day.
+#[wasm_bindgen]
+pub fn schedule_from_codes(year: i32, month: u32, codes: Vec<String>) -> Result<JsValue, JsValue> {
+    let codes: Vec<&str> = codes.iter().map(String::as_str).collect();
+
+    match MonthlySchedule::from_codes(year, month, &codes) {
+        Ok(schedule) => Ok(to_value(&schedule)?),
+        Err(error) => Err(to_value(&ParseError::Schedule(error))?),
+    }
 }

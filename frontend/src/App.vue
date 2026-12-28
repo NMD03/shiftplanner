@@ -10,7 +10,9 @@ import { deleteMonth, loadMonths, monthKey, saveMonth, type PersonMonth } from '
 import {
   alarmTimes,
   calendarFile,
+  changeDay,
   compareSchedules,
+  dayOptions,
   employeeLabels,
   errorMessage,
   loadWasm,
@@ -41,6 +43,8 @@ const schedule = shallowRef<MonthlySchedule | null>(null);
 const error = ref('');
 const months = shallowRef(loadMonths());
 const now = ref(new Date());
+const editing = ref(false);
+const options = computed(() => (editing.value ? dayOptions() : []));
 
 const alarms = computed(() =>
   schedule.value && alarmPreferences.value
@@ -105,6 +109,7 @@ onMounted(async () => {
 });
 
 function openSaved(key: string) {
+  editing.value = false;
   selected.value = '';
   error.value = '';
   schedule.value = months.value[key].schedule;
@@ -124,6 +129,39 @@ function onSave() {
   }
 }
 
+function onEdit() {
+  if (!schedule.value) return;
+
+  // Leaves the import, so that the page shows the saved month and not the PDF.
+  openSaved(monthKey(schedule.value));
+  editing.value = true;
+}
+
+function onChangeDay(index: number, code: string) {
+  if (!schedule.value) return;
+
+  const saved = months.value[monthKey(schedule.value)];
+  const { date, code: previous } = schedule.value.days[index];
+  const fromPdf = saved.edited?.[date] ?? previous;
+  const edited = { ...saved.edited, [date]: fromPdf };
+  if (code === fromPdf) delete edited[date];
+
+  try {
+    const changed = changeDay(schedule.value, index, code);
+    months.value = saveMonth({
+      ...saved,
+      schedule: changed,
+      edited,
+      team: saved.team?.map((person) =>
+        person.label === saved.label ? { ...person, schedule: changed } : person,
+      ),
+    });
+    schedule.value = changed;
+  } catch (e) {
+    error.value = errorMessage(e);
+  }
+}
+
 function onDelete() {
   if (!schedule.value) return;
 
@@ -133,7 +171,11 @@ function onDelete() {
   months.value = deleteMonth(key);
   const latest = Object.keys(months.value).sort().at(-1);
   if (latest) openSaved(latest);
-  else schedule.value = null;
+  else {
+    editing.value = false;
+    selected.value = '';
+    schedule.value = null;
+  }
 }
 
 function onExport() {
@@ -157,6 +199,7 @@ async function onFile(event: Event) {
 
   fileName.value = file.name;
   fragments.value = [];
+  editing.value = false;
   labels.value = [];
   team.value = [];
   unreadable.value = [];
@@ -190,6 +233,7 @@ async function readTeam() {
 }
 
 async function onSelect() {
+  editing.value = false;
   schedule.value = null;
   error.value = '';
 
@@ -236,6 +280,11 @@ function formatAlarm(alarm: string | undefined, day: string): string {
   const [date, time] = alarm.split('T');
   const shortTime = time.slice(0, 5);
   return date === day ? shortTime : `${formatDate(date)}, ${shortTime}`;
+}
+
+/** The code from the PDF if the user changed this day by hand, otherwise undefined. */
+function codeBeforeEdit(date: string): string | undefined {
+  return savedVersion.value?.edited?.[date];
 }
 
 function describeChange(change: ScheduleChange): string {
@@ -324,6 +373,9 @@ function describe(assignment: DayAssignment): string {
           <ul>
             <li v-for="change in changes" :key="change.new.date">
               {{ formatDate(change.new.date) }}: {{ describeChange(change) }}
+              <strong v-if="codeBeforeEdit(change.new.date) !== undefined">
+                You changed this day by hand. Saving the PDF undoes that.
+              </strong>
             </li>
           </ul>
         </template>
@@ -380,6 +432,16 @@ function describe(assignment: DayAssignment): string {
         </p>
       </div>
 
+      <div v-if="!needsSave" class="calendar">
+        <button v-if="!editing" type="button" class="button" @click="onEdit">Edit shifts</button>
+        <template v-else>
+          <button type="button" class="button primary" @click="editing = false">Done</button>
+          <p class="muted">
+            Changes are saved right away. Update your calendar again when you are done.
+          </p>
+        </template>
+      </div>
+
       <table aria-labelledby="month-title">
         <thead>
           <tr>
@@ -398,20 +460,35 @@ function describe(assignment: DayAssignment): string {
           >
             <td>{{ formatDate(day.date) }}</td>
             <td>
+              <select
+                v-if="editing"
+                :value="day.code"
+                :aria-label="`Shift on ${formatDate(day.date)}`"
+                @change="onChangeDay(index, ($event.target as HTMLSelectElement).value)"
+              >
+                <option v-for="[code, assignment] in options" :key="code" :value="code">
+                  {{ code || '–' }} · {{ describe(assignment) }}
+                </option>
+              </select>
               <span
-                v-if="day.code"
+                v-else-if="day.code"
                 class="code"
                 :data-minutes="day.assignment.type === 'Work' ? day.assignment.paid_minutes : undefined"
                 >{{ day.code }}</span
               >
             </td>
-            <td>{{ describe(day.assignment) }}</td>
+            <td>
+              {{ describe(day.assignment) }}
+              <small v-if="!imported && codeBeforeEdit(day.date) !== undefined" class="edited">
+                Changed, was {{ codeBeforeEdit(day.date) || 'empty' }}
+              </small>
+            </td>
             <td v-if="alarms">{{ formatAlarm(alarms[index], day.date) }}</td>
           </tr>
         </tbody>
       </table>
 
-      <button v-if="!imported" type="button" class="button delete" @click="onDelete">
+      <button v-if="!needsSave" type="button" class="button delete" @click="onDelete">
         Delete this month
       </button>
     </section>
@@ -539,6 +616,16 @@ a.button:not(.primary, [aria-current]) {
 
 a.button {
   text-decoration: none;
+}
+
+td select {
+  width: 5rem;
+}
+
+.edited {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .delete {

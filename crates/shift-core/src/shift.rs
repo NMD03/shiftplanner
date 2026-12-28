@@ -33,6 +33,15 @@ fn format_time(minutes: u16) -> String {
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
+/// Every code that `get_shift` knows, in the order of the printed list.
+pub const SHIFT_CODES: [&str; 22] = [
+    "H1", "H3", "H6", "H7", "H4", "H5", "H2", // 4 hours
+    "F6", "F1", "S6", "NH", "MD", "M3", "M1", "M2", // 6 hours
+    "SA", // 7.5 hours
+    "F", "F2", "F4", "M5", "M",  // 8 hours
+    "GS", // 8.5 hours
+];
+
 // get shift from code
 pub fn get_shift(code: &str) -> Option<ShiftDefinition> {
     match code {
@@ -256,13 +265,7 @@ mod tests {
 
     #[test]
     fn test_shift_time_consistency() {
-        let codes = [
-            "H1", "H3", "H6", "H7", "H4", "H5", "H2",
-            "F6", "F1", "S6", "NH", "MD", "M3", "M1", "M2",
-            "SA", "F", "F2", "F4", "M5", "M", "GS",
-        ];
-
-        for code in codes {
+        for code in SHIFT_CODES {
             let shift = get_shift(code)
                 .expect("Expected a valid shift definition");
 

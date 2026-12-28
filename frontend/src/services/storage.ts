@@ -11,6 +11,8 @@ export interface PersonMonth {
 export interface SavedMonth extends PersonMonth {
   /** Missing in months that were saved before team statistics existed. */
   team?: PersonMonth[];
+  /** Days the user changed by hand, with the code from the PDF. */
+  edited?: Record<string, string>;
 }
 
 /** Keyed by month, such as "2027-01". */

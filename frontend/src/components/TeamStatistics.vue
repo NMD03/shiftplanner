@@ -121,7 +121,7 @@ function formatHours(minutes: number): string {
       </div>
     </template>
 
-    <p class="muted">Planned shifts from the PDF. Vacation hours are not included in the hours.</p>
+    <p class="muted">Planned shifts from the PDF, including your own changes. Vacation hours are not included in the hours.</p>
   </section>
 </template>
 

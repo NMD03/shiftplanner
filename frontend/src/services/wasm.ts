@@ -2,8 +2,10 @@ import init, {
   alarm_times,
   calendar_file,
   compare_schedules,
+  day_options,
   employee_labels,
   parse_schedule,
+  schedule_from_codes,
   statistics as calculate_statistics,
 } from '../../../crates/shift-wasm/pkg/shift_wasm.js';
 
@@ -108,6 +110,17 @@ export function calendarFile(schedule: MonthlySchedule): string {
 /** Adds up one person's months. */
 export function statistics(schedules: MonthlySchedule[]): Statistics {
   return calculate_statistics(schedules);
+}
+
+/** Every code a day can have, as pairs of code and assignment. */
+export function dayOptions(): [string, DayAssignment][] {
+  return day_options();
+}
+
+/** Returns the month with another code on one day. */
+export function changeDay(schedule: MonthlySchedule, index: number, code: string): MonthlySchedule {
+  const codes = schedule.days.map((day, i) => (i === index ? code : day.code));
+  return schedule_from_codes(schedule.year, schedule.month, codes);
 }
 
 export function errorMessage(error: unknown): string {
