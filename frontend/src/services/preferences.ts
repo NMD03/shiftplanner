@@ -1,5 +1,5 @@
 import { computed, reactive, watch } from 'vue';
-import type { AlarmPreferences } from './wasm';
+import type { AlarmPreferences, LeadTime } from './wasm';
 
 const KEY = 'alarm-preferences';
 export const MAX_MINUTES = 1440;
@@ -11,6 +11,9 @@ interface AlarmForm {
   commute_minutes: number | '';
   buffer_minutes: number | '';
   total_minutes: number | '';
+  /** Such as "11:00", or '' for no limit. */
+  no_alarm_from: string;
+  no_alarm_codes: string[];
 }
 
 export const alarmForm = reactive<AlarmForm>({
@@ -19,6 +22,8 @@ export const alarmForm = reactive<AlarmForm>({
   commute_minutes: '',
   buffer_minutes: '',
   total_minutes: '',
+  no_alarm_from: '',
+  no_alarm_codes: [],
   ...JSON.parse(localStorage.getItem(KEY) ?? '{}'),
 });
 watch(alarmForm, () => localStorage.setItem(KEY, JSON.stringify(alarmForm)));
@@ -28,7 +33,7 @@ function isValid(value: number | ''): value is number {
 }
 
 /** `null` until all inputs of the chosen variant are valid. */
-export const alarmPreferences = computed<AlarmPreferences | null>(() => {
+const lead = computed<LeadTime | null>(() => {
   const { mode, preparation_minutes, commute_minutes, buffer_minutes, total_minutes } = alarmForm;
 
   if (mode === 'total') {
@@ -40,10 +45,26 @@ export const alarmPreferences = computed<AlarmPreferences | null>(() => {
 });
 
 export const leadMinutes = computed(() => {
-  const preferences = alarmPreferences.value;
-  if (!preferences) return null;
+  if (!lead.value) return null;
 
-  return preferences.type === 'Total'
-    ? preferences.total_minutes
-    : preferences.preparation_minutes + preferences.commute_minutes + preferences.buffer_minutes;
+  return lead.value.type === 'Total'
+    ? lead.value.total_minutes
+    : lead.value.preparation_minutes + lead.value.commute_minutes + lead.value.buffer_minutes;
 });
+
+export const noAlarmFromMinutes = computed(() => {
+  if (!alarmForm.no_alarm_from) return undefined;
+
+  const [hours, minutes] = alarmForm.no_alarm_from.split(':').map(Number);
+  return hours * 60 + minutes;
+});
+
+/** `null` until the lead time is set up. */
+export const alarmPreferences = computed<AlarmPreferences | null>(
+  () =>
+    lead.value && {
+      lead: lead.value,
+      no_alarm_from_minutes: noAlarmFromMinutes.value,
+      no_alarm_codes: [...alarmForm.no_alarm_codes],
+    },
+);

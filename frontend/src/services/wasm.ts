@@ -35,7 +35,14 @@ export interface MonthlySchedule {
   days: ScheduledShift[];
 }
 
-export type AlarmPreferences =
+export interface AlarmPreferences {
+  lead: LeadTime;
+  /** Shifts that start at this minute of the day or later get no alarm. */
+  no_alarm_from_minutes?: number;
+  no_alarm_codes: string[];
+}
+
+export type LeadTime =
   | {
       type: 'Parts';
       preparation_minutes: number;
@@ -89,7 +96,7 @@ export async function parseSchedule(
   return parse_schedule(fragments, label);
 }
 
-/** One entry per day. */
+/** One entry per day, undefined for days without an alarm. */
 export function alarmTimes(
   schedule: MonthlySchedule,
   preferences: AlarmPreferences,

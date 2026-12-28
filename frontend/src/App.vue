@@ -337,6 +337,7 @@ function describe(assignment: DayAssignment): string {
         <template v-if="nextShift.alarm">
           · Wake up at <strong>{{ formatAlarm(nextShift.alarm, nextShift.day.date) }}</strong>
         </template>
+        <template v-else-if="alarmPreferences">· No alarm</template>
       </p>
     </section>
 
@@ -395,7 +396,7 @@ function describe(assignment: DayAssignment): string {
       </div>
     </section>
 
-    <AlarmSettings />
+    <AlarmSettings v-if="ready" />
 
     <nav v-if="Object.keys(months).length" aria-label="Saved months">
       <button
@@ -435,9 +436,12 @@ function describe(assignment: DayAssignment): string {
       <div v-if="!needsSave" class="calendar">
         <button v-if="!editing" type="button" class="button" @click="onEdit">Edit shifts</button>
         <template v-else>
-          <button type="button" class="button primary" @click="editing = false">Done</button>
+          <a v-if="hasShortcuts" class="button primary" :href="shortcutLink(schedule, 'add')">
+            Apply changes to calendar
+          </a>
+          <button type="button" class="button" @click="editing = false">Done</button>
           <p class="muted">
-            Changes are saved right away. Update your calendar again when you are done.
+            Changes are saved here right away, but your calendar only changes when you update it.
           </p>
         </template>
       </div>
@@ -483,7 +487,10 @@ function describe(assignment: DayAssignment): string {
                 Changed, was {{ codeBeforeEdit(day.date) || 'empty' }}
               </small>
             </td>
-            <td v-if="alarms">{{ formatAlarm(alarms[index], day.date) }}</td>
+            <td v-if="alarms">
+              <template v-if="alarms[index]">{{ formatAlarm(alarms[index], day.date) }}</template>
+              <span v-else-if="day.assignment.type === 'Work'" class="no-alarm">No alarm</span>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -620,6 +627,11 @@ a.button {
 
 td select {
   width: 5rem;
+}
+
+.no-alarm {
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .edited {

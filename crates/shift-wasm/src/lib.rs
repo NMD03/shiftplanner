@@ -32,7 +32,7 @@ pub fn parse_schedule(fragments: JsValue, label: &str) -> Result<JsValue, JsValu
     }
 }
 
-/// Local wake-up time for each day of the schedule, `undefined` for days without a shift.
+/// Local wake-up time for each day of the schedule, `undefined` for days without an alarm.
 #[wasm_bindgen]
 pub fn alarm_times(schedule: JsValue, preferences: JsValue) -> Result<JsValue, JsValue> {
     let schedule: MonthlySchedule = from_value(schedule)?;
