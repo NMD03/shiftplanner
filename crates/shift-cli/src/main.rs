@@ -1,10 +1,10 @@
-use shift_core::shift::get_shift;
+use shift_core::schedule::DayAssignment;
 
 fn main() {
     let code = "F1";
 
-    match get_shift(code) {
-        Some(shift) => {
+    match DayAssignment::from_code(code) {
+        Some(DayAssignment::Work(shift)) => {
             println!(
                 "Shift {code}: {} - {}, {} paid minutes",
                 shift.start_time(),
@@ -12,8 +12,9 @@ fn main() {
                 shift.paid_minutes
             );
         }
-        None => {
-            println!("Unknown shift code: {code}");
-        }
+        Some(DayAssignment::DayOff) => println!("Day off"),
+        Some(DayAssignment::Vacation) => println!("Vacation"),
+        Some(DayAssignment::Unassigned) => println!("No entry in the schedule"),
+        None => println!("Unknown code: {code}"),
     }
 }
