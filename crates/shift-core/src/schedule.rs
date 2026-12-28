@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 
 use crate::shift::{ShiftDefinition, get_shift};
 
@@ -42,6 +42,54 @@ impl ScheduledShift {
             code: code.to_string(),
             assignment,
         })
+    }
+}
+
+/// All entries of one month, in date order.
+#[derive(Debug, PartialEq, Eq)]
+pub struct MonthlySchedule {
+    pub year: i32,
+    pub month: u32,
+    pub days: Vec<ScheduledShift>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ScheduleError {
+    InvalidMonth { year: i32, month: u32 },
+    WrongDayCount { expected: usize, found: usize },
+    UnknownCode { date: NaiveDate, code: String },
+}
+
+impl MonthlySchedule {
+    /// `codes` holds one code per day, starting with the 1st. Use "" for a missing entry.
+    pub fn from_codes(
+        year: i32,
+        month: u32,
+        codes: &[&str],
+    ) -> Result<MonthlySchedule, ScheduleError> {
+        let first = NaiveDate::from_ymd_opt(year, month, 1)
+            .ok_or(ScheduleError::InvalidMonth { year, month })?;
+
+        let expected = usize::from(first.num_days_in_month());
+        if codes.len() != expected {
+            return Err(ScheduleError::WrongDayCount {
+                expected,
+                found: codes.len(),
+            });
+        }
+
+        let mut days = Vec::new();
+        for (date, code) in first.iter_days().zip(codes) {
+            let day = ScheduledShift::new(date, code).ok_or_else(|| {
+                ScheduleError::UnknownCode {
+                    date,
+                    code: code.to_string(),
+                }
+            })?;
+            days.push(day);
+        }
+
+        Ok(MonthlySchedule { year, month, days })
     }
 }
 
@@ -89,5 +137,53 @@ mod tests {
         let date = NaiveDate::from_ymd_opt(2027, 1, 4).unwrap();
 
         assert_eq!(ScheduledShift::new(date, "INVALID"), None);
+    }
+
+    #[test]
+    fn test_monthly_schedule() {
+        let mut codes = ["X"; 28];
+        codes[0] = "F1";
+        codes[2] = "";
+
+        let schedule = MonthlySchedule::from_codes(2027, 2, &codes).unwrap();
+
+        assert_eq!(schedule.days.len(), 28);
+        assert_eq!(schedule.days[0].code, "F1");
+        assert_eq!(schedule.days[1].assignment, DayAssignment::DayOff);
+        assert_eq!(schedule.days[2].assignment, DayAssignment::Unassigned);
+        assert_eq!(schedule.days[27].date.to_string(), "2027-02-28");
+    }
+
+    #[test]
+    fn test_monthly_schedule_leap_year() {
+        assert!(MonthlySchedule::from_codes(2028, 2, &["X"; 29]).is_ok());
+    }
+
+    #[test]
+    fn test_monthly_schedule_errors() {
+        assert_eq!(
+            MonthlySchedule::from_codes(2027, 13, &["X"; 31]),
+            Err(ScheduleError::InvalidMonth {
+                year: 2027,
+                month: 13
+            })
+        );
+        assert_eq!(
+            MonthlySchedule::from_codes(2027, 1, &["X"; 30]),
+            Err(ScheduleError::WrongDayCount {
+                expected: 31,
+                found: 30
+            })
+        );
+
+        let mut codes = ["X"; 31];
+        codes[4] = "F9";
+        assert_eq!(
+            MonthlySchedule::from_codes(2027, 1, &codes),
+            Err(ScheduleError::UnknownCode {
+                date: NaiveDate::from_ymd_opt(2027, 1, 5).unwrap(),
+                code: "F9".to_string()
+            })
+        );
     }
 }
