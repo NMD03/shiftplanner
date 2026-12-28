@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "crates/shift-core",
+    "crates/shift-cli",
+]
+resolver = "3"
