@@ -23,6 +23,9 @@ const MONTHS: [&str; 12] = [
 /// Fragments whose `y` differs by less than this are on the same line (PDF points).
 const LINE_TOLERANCE: f64 = 2.0;
 
+/// A name can sit a bit higher or lower than its codes. Seen: 3 points, with lines about 17 apart.
+const LABEL_TOLERANCE: f64 = 6.0;
+
 /// One piece of text from the PDF, with its position on the page.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TextFragment {
@@ -211,8 +214,8 @@ pub fn find_employee_rows(fragments: &[TextFragment], header: &DayHeader) -> Vec
     labels
         .iter()
         .map(|label| {
-            let top = label.y + LINE_TOLERANCE;
-            let bottom = label.y - LINE_TOLERANCE;
+            let top = label.y + LABEL_TOLERANCE;
+            let bottom = label.y - LABEL_TOLERANCE;
             // The hours are anywhere between this person and the next one.
             let next_label = labels
                 .iter()
@@ -223,7 +226,7 @@ pub fn find_employee_rows(fragments: &[TextFragment], header: &DayHeader) -> Vec
             EmployeeRow {
                 label: label.text.trim().to_string(),
                 codes: read_line(bottom..top),
-                hours: read_line(next_label + LINE_TOLERANCE..bottom),
+                hours: read_line(next_label + LABEL_TOLERANCE..bottom),
             }
         })
         .collect()
@@ -283,8 +286,10 @@ mod tests {
             fragment("120", 750.0, 512.0),
             // Hours line of Person A.
             fragment("6", 120.0, 495.0),
-            fragment("Person B", 25.0, 478.0),
+            // This name sits higher than its codes.
+            fragment("Person B", 25.0, 481.2),
             fragment("U", 720.0, 478.0),
+            fragment("8", 720.0, 460.0),
         ]);
         let header = find_day_header(&fragments).unwrap();
 
@@ -299,7 +304,7 @@ mod tests {
         assert_eq!(rows[1].label, "Person B");
         assert_eq!(rows[1].codes[0], "");
         assert_eq!(rows[1].codes[30], "U");
-        assert_eq!(rows[1].hours, vec![""; 31]);
+        assert_eq!(rows[1].hours[30], "8");
     }
 
     fn page() -> Vec<TextFragment> {

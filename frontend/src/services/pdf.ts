@@ -15,12 +15,17 @@ export async function readPdf(file: File): Promise<TextFragment[]> {
       throw new Error(`Expected a PDF with one page, but it has ${pdf.numPages}.`);
     }
 
-    const { items } = await (await pdf.getPage(1)).getTextContent();
-    return items.flatMap((item) =>
-      'str' in item
-        ? [{ text: item.str, x: item.transform[4], y: item.transform[5], width: item.width }]
-        : [],
-    );
+    const page = await pdf.getPage(1);
+    const viewport = page.getViewport({ scale: 1 });
+    const { items } = await page.getTextContent();
+
+    return items.flatMap((item) => {
+      if (!('str' in item)) return [];
+      // Some PDFs store the page sideways, so use the positions as displayed.
+      const [x, top] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+      // The parser expects y to grow upwards.
+      return [{ text: item.str, x, y: viewport.height - top, width: item.width }];
+    });
   } finally {
     await task.destroy();
   }
