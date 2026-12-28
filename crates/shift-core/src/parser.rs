@@ -1,3 +1,20 @@
+use crate::schedule::{MonthlySchedule, ScheduleError};
+
+const MONTHS: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+
 /// Fragments whose `y` differs by less than this are on the same line (PDF points).
 const LINE_TOLERANCE: f64 = 2.0;
 
@@ -38,6 +55,60 @@ pub struct DayHeader {
 pub struct EmployeeRow {
     pub label: String,
     pub codes: Vec<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ParseError {
+    HeaderNotFound,
+    MonthNotFound,
+    EmployeeNotFound,
+    Schedule(ScheduleError),
+}
+
+impl From<ScheduleError> for ParseError {
+    fn from(error: ScheduleError) -> ParseError {
+        ParseError::Schedule(error)
+    }
+}
+
+/// Reads one person's month. `label` is the text at the start of their row.
+pub fn parse_schedule(
+    fragments: &[TextFragment],
+    label: &str,
+) -> Result<MonthlySchedule, ParseError> {
+    let header = find_day_header(fragments).ok_or(ParseError::HeaderNotFound)?;
+    let (year, month) = find_year_and_month(fragments, &header).ok_or(ParseError::MonthNotFound)?;
+    let row = find_employee_rows(fragments, &header)
+        .into_iter()
+        .find(|row| row.label == label)
+        .ok_or(ParseError::EmployeeNotFound)?;
+
+    let codes: Vec<&str> = row.codes.iter().map(String::as_str).collect();
+    let schedule = MonthlySchedule::from_codes(year, month, &codes)?;
+
+    Ok(schedule)
+}
+
+/// Finds "Jahr 2027" and the German month name above the day numbers.
+pub fn find_year_and_month(fragments: &[TextFragment], header: &DayHeader) -> Option<(i32, u32)> {
+    let mut year = None;
+    let mut month = None;
+
+    // Only above the header: a person further down could be called "August".
+    for fragment in fragments.iter().filter(|f| f.y > header.y) {
+        let text = fragment.text.trim();
+
+        if let Some(number) = text.strip_prefix("Jahr ") {
+            year = number.trim().parse().ok();
+        }
+        for (number, name) in (1..).zip(MONTHS) {
+            if text == name {
+                month = Some(number);
+            }
+        }
+    }
+
+    Some((year?, month?))
 }
 
 /// Finds the header line with the day numbers 1, 2, 3, ...
@@ -106,6 +177,7 @@ pub fn find_employee_rows(fragments: &[TextFragment], header: &DayHeader) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schedule::DayAssignment;
 
     fn fragment(text: &str, x: f64, y: f64) -> TextFragment {
         TextFragment {
@@ -172,5 +244,49 @@ mod tests {
         assert_eq!(rows[1].label, "Person B");
         assert_eq!(rows[1].codes[0], "");
         assert_eq!(rows[1].codes[30], "U");
+    }
+
+    fn page() -> Vec<TextFragment> {
+        let mut fragments = header(31);
+        fragments.extend([
+            fragment("Monat", 110.0, 548.0),
+            fragment("Januar", 165.0, 548.0),
+            fragment("Jahr 2027", 209.0, 548.0),
+            fragment("August", 25.0, 513.0),
+            fragment("F1", 120.0, 513.0),
+            fragment("X", 140.0, 513.0),
+        ]);
+        fragments
+    }
+
+    #[test]
+    fn test_parse_schedule() {
+        let schedule = parse_schedule(&page(), "August").unwrap();
+
+        assert_eq!((schedule.year, schedule.month), (2027, 1));
+        assert_eq!(schedule.days.len(), 31);
+        assert_eq!(schedule.days[0].code, "F1");
+        assert_eq!(schedule.days[1].assignment, DayAssignment::DayOff);
+        assert_eq!(schedule.days[2].assignment, DayAssignment::Unassigned);
+    }
+
+    #[test]
+    fn test_parse_schedule_errors() {
+        assert_eq!(parse_schedule(&[], "August"), Err(ParseError::HeaderNotFound));
+        assert_eq!(
+            parse_schedule(&header(31), "August"),
+            Err(ParseError::MonthNotFound)
+        );
+        assert_eq!(
+            parse_schedule(&page(), "Nobody"),
+            Err(ParseError::EmployeeNotFound)
+        );
+
+        let mut fragments = page();
+        fragments.push(fragment("F9", 160.0, 513.0));
+        assert!(matches!(
+            parse_schedule(&fragments, "August"),
+            Err(ParseError::Schedule(ScheduleError::UnknownCode { .. }))
+        ));
     }
 }
