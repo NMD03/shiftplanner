@@ -26,7 +26,26 @@ export function shortcutLink(schedule: MonthlySchedule, action: 'add' | 'remove'
     events,
   };
 
-  return `shortcuts://run-shortcut?name=Shiftplanner&input=text&text=${encodeURIComponent(JSON.stringify(input))}`;
+  return runShortcut('Shiftplanner', input);
+}
+
+export interface Alarm {
+  title: string;
+  /** Local time, such as "2027-01-04T06:00:00". */
+  due: string;
+}
+
+/**
+ * A link that starts the alarm Shortcut described in shortcuts/README.md.
+ * It replaces every alarm, so an empty list removes them all.
+ */
+export function alarmLink(alarms: Alarm[]): string {
+  return runShortcut('Shiftplanner Alarms', { alarms });
+}
+
+function runShortcut(name: string, input: object): string {
+  const text = encodeURIComponent(JSON.stringify(input));
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${text}`;
 }
 
 function dateTime(date: string, minutes: number): string {

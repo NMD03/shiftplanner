@@ -1,4 +1,11 @@
-# Calendar Shortcut
+# Shortcuts
+
+The app uses two Shortcuts. Each has to be created once by hand:
+
+- `Shiftplanner` adds and removes calendar events.
+- `Shiftplanner Alarms` sets the alarms, see [below](#alarm-shortcut).
+
+## Calendar Shortcut
 
 The buttons "Add to calendar" and "Remove from calendar" start a Shortcut named
 `Shiftplanner`. It has to be created once by hand. Action names can differ
@@ -7,7 +14,7 @@ slightly between iOS versions.
 > **Use a separate calendar.** The Shortcut deletes **every** event of the month in
 > that calendar, not only shifts.
 
-## Setup
+### Setup
 
 1. In the Calendar app, create a new, empty calendar named `Shifts`.
    It can belong to iCloud or to a Google account that is set up on the iPhone.
@@ -35,13 +42,13 @@ slightly between iOS versions.
       - **Get Value for** `title` in `Repeat Item`
       - **Add New Event**: title `Dictionary Value`, from `Start` to `End`, calendar `Shifts`
 
-## First test
+### First test
 
 Before adding **Remove Events** (6), put **Show Result** (`Calendar Events`) in its
 place and run it once from the page. It must list only events from the `Shifts` calendar in
 that month. Then replace it with **Remove Events**.
 
-## Input
+### Input
 
 ```json
 {
@@ -54,3 +61,58 @@ that month. Then replace it with **Remove Events**.
 ```
 
 "Remove from calendar" sends the same input with an empty `events` list.
+
+## Alarm Shortcut
+
+The buttons "Set alarms" and "Remove all alarms" start a Shortcut named
+`Shiftplanner Alarms`. It creates one **urgent** reminder per alarm. Those ring like an
+alarm, also in silent mode and during a Focus. This needs iOS 26.2 or newer.
+
+> **Use a separate list.** The Shortcut deletes **every** reminder in that list.
+
+### Before you start
+
+- iCloud is turned on for Reminders.
+- **Settings > Apps > Reminders**: alarms are allowed.
+- **Find My > Me**: this iPhone is used as your location. Urgent reminders ring only there.
+
+### Setup
+
+1. In the Reminders app, create a new, empty iCloud list named `Shift alarms`.
+2. In the Shortcuts app, create a Shortcut named exactly `Shiftplanner Alarms` with these actions:
+
+   1. **If** `Shortcut Input` *does not have any value*: **Stop This Shortcut**. **End If**.
+      Without this, starting the Shortcut by hand would delete all alarms.
+   2. **Get Dictionary from Input** (`Shortcut Input`)
+   3. **Find Reminders** where *List* is `Shift alarms`. Leave *Limit* off.
+   4. **Remove Reminders** (`Reminders`)
+   5. **Get Value for** `alarms` in `Dictionary`
+   6. **Repeat with Each** item in `Dictionary Value`:
+      - **Get Value for** `due` in `Repeat Item`, then **Get Dates from Input**,
+        then **Set Variable** `Due`
+      - **Get Value for** `title` in `Repeat Item`
+      - **Add New Reminder**: `Dictionary Value` to the list `Shift alarms`,
+        alert at `Due`, **Urgent** on
+   7. **Find Reminders** where *List* is `Shift alarms`, then **Count** items,
+      then **Show Result** `Count`
+
+The last step matters: the app cannot see whether the Shortcut succeeded. The number has
+to match the one on the button.
+
+### First test
+
+1. Before adding **Remove Reminders** (4), put **Show Result** (`Reminders`) in its place and
+   run it from the page. It must list only reminders from `Shift alarms`.
+2. Then replace it with **Remove Reminders** and run it again. iOS may ask you to allow
+   deleting. Check that the number at the end is right.
+3. Open one of the reminders: date, time and **Urgent** have to be correct.
+4. For a test ring, change the time of one reminder to a few minutes from now, turn on silent
+   mode and lock the iPhone. Afterwards, set the alarms from the page again.
+
+### Input
+
+```json
+{ "alarms": [{ "title": "Shift F1", "due": "2027-01-04T06:00:00" }] }
+```
+
+"Remove all alarms" sends an empty `alarms` list.

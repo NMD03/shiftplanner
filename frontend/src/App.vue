@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import AlarmSettings from './components/AlarmSettings.vue';
 import PageTabs from './components/PageTabs.vue';
+import SetAlarms from './components/SetAlarms.vue';
 import TeamStatistics from './components/TeamStatistics.vue';
 import { readPdf } from './services/pdf';
 import { alarmPreferences } from './services/preferences';
@@ -397,6 +398,13 @@ function describe(assignment: DayAssignment): string {
     </section>
 
     <AlarmSettings v-if="ready" />
+
+    <SetAlarms
+      v-if="ready && hasShortcuts && Object.keys(months).length"
+      :months="months"
+      :now="now"
+      :format-date="formatDate"
+    />
 
     <nav v-if="Object.keys(months).length" aria-label="Saved months">
       <button

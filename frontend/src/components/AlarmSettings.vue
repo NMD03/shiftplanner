@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { alarmForm, leadMinutes, MAX_MINUTES, noAlarmFromMinutes } from '../services/preferences';
+import { hasShortcuts } from '../services/shortcuts';
 import { dayOptions } from '../services/wasm';
 
 const shifts = dayOptions().flatMap(([code, assignment]) =>
@@ -72,7 +73,12 @@ const initiallyOpen = leadMinutes.value === null;
       <template v-if="leadMinutes === null">
         Enter whole minutes from 0 to {{ MAX_MINUTES }} in every field to see your wake-up times.
       </template>
-      <template v-else>Wake-up times are only shown here. No alarm is set on your phone.</template>
+      <template v-else-if="hasShortcuts">
+        Changes here only reach your iPhone when you set your alarms again below.
+      </template>
+      <template v-else>
+        Wake-up times are only shown here. To set alarms, open this page on your iPhone.
+      </template>
     </p>
   </details>
 </template>
