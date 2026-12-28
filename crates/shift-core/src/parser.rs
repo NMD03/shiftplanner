@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
 
 use crate::schedule::{DayAssignment, MonthlySchedule, ScheduleError};
 
@@ -23,7 +24,7 @@ const MONTHS: [&str; 12] = [
 const LINE_TOLERANCE: f64 = 2.0;
 
 /// One piece of text from the PDF, with its position on the page.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TextFragment {
     pub text: String,
     pub x: f64,
@@ -62,7 +63,8 @@ pub struct EmployeeRow {
     pub hours: Vec<String>,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "type", content = "detail")]
 pub enum ParseError {
     HeaderNotFound,
     MonthNotFound,

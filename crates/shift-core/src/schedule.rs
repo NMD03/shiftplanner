@@ -1,9 +1,11 @@
 use chrono::{Datelike, NaiveDate};
+use serde::Serialize;
 
 use crate::shift::{ShiftDefinition, get_shift};
 
 /// What the schedule says about one day.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type")]
 pub enum DayAssignment {
     Work(ShiftDefinition),
     DayOff,
@@ -25,7 +27,7 @@ impl DayAssignment {
 }
 
 /// The schedule entry for one date.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct ScheduledShift {
     pub date: NaiveDate,
     pub code: String,
@@ -46,14 +48,15 @@ impl ScheduledShift {
 }
 
 /// All entries of one month, in date order.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct MonthlySchedule {
     pub year: i32,
     pub month: u32,
     pub days: Vec<ScheduledShift>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type")]
 pub enum ScheduleError {
     InvalidMonth { year: i32, month: u32 },
     WrongDayCount { expected: usize, found: usize },

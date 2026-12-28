@@ -1,0 +1,54 @@
+// Run build.sh first, then: node --test crates/shift-wasm/test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { employee_labels, initSync, parse_schedule } from './pkg/shift_wasm.js';
+
+initSync({ module: readFileSync(new URL('./pkg/shift_wasm_bg.wasm', import.meta.url)) });
+
+const fragment = (text, x, y) => ({ text, x, y, width: 4 });
+const page = [
+  fragment('Januar', 165, 548),
+  fragment('Jahr 2027', 209, 548),
+  ...Array.from({ length: 31 }, (_, i) => fragment(String(i + 1), 120 + 20 * i, 530)),
+  fragment('Person A', 25, 513),
+  fragment('F1', 120, 513),
+  fragment('X', 140, 513),
+  fragment('6', 120, 495),
+];
+
+test('lists employees', () => {
+  assert.deepEqual(employee_labels(page), ['Person A']);
+});
+
+test('parses a schedule', () => {
+  const schedule = parse_schedule(page, 'Person A');
+
+  assert.equal(schedule.year, 2027);
+  assert.equal(schedule.month, 1);
+  assert.equal(schedule.days.length, 31);
+  assert.deepEqual(schedule.days[0], {
+    date: '2027-01-01',
+    code: 'F1',
+    assignment: { type: 'Work', start_minutes: 450, end_minutes: 810, paid_minutes: 360 },
+  });
+  assert.deepEqual(schedule.days[1].assignment, { type: 'DayOff' });
+});
+
+test('throws readable errors', () => {
+  const thrown = (run) => {
+    try {
+      run();
+    } catch (error) {
+      return error;
+    }
+    assert.fail('expected an error');
+  };
+
+  assert.deepEqual(thrown(() => employee_labels([])), { type: 'HeaderNotFound' });
+  assert.deepEqual(thrown(() => parse_schedule(page, 'Nobody')), { type: 'EmployeeNotFound' });
+  assert.deepEqual(thrown(() => parse_schedule([...page, fragment('F9', 160, 513)], 'Person A')), {
+    type: 'Schedule',
+    detail: { type: 'UnknownCode', date: '2027-01-03', code: 'F9' },
+  });
+});

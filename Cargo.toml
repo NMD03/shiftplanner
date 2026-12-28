@@ -2,5 +2,6 @@
 members = [
     "crates/shift-core",
     "crates/shift-cli",
+    "crates/shift-wasm",
 ]
 resolver = "3"

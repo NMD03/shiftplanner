@@ -1,4 +1,6 @@
-#[derive(Debug, PartialEq, Eq)]
+use serde::Serialize;
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct ShiftDefinition {
     pub start_minutes: u16, // use minutes from midnight
     pub end_minutes: u16,
