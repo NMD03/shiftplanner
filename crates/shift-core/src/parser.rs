@@ -1,4 +1,8 @@
-use crate::schedule::{MonthlySchedule, ScheduleError};
+use std::ops::Range;
+
+use chrono::NaiveDate;
+
+use crate::schedule::{DayAssignment, MonthlySchedule, ScheduleError};
 
 const MONTHS: [&str; 12] = [
     "Januar",
@@ -50,11 +54,12 @@ pub struct DayHeader {
     pub columns: Vec<f64>,
 }
 
-/// One person's line. `codes` has one entry per day, "" where the cell is empty.
+/// One person's lines. `codes` and `hours` have one entry per day, "" where the cell is empty.
 #[derive(Debug, PartialEq)]
 pub struct EmployeeRow {
     pub label: String,
     pub codes: Vec<String>,
+    pub hours: Vec<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -63,6 +68,12 @@ pub enum ParseError {
     MonthNotFound,
     EmployeeNotFound,
     Schedule(ScheduleError),
+    /// The hours printed below a code do not fit that code.
+    HoursMismatch {
+        date: NaiveDate,
+        code: String,
+        hours: String,
+    },
 }
 
 impl From<ScheduleError> for ParseError {
@@ -86,7 +97,33 @@ pub fn parse_schedule(
     let codes: Vec<&str> = row.codes.iter().map(String::as_str).collect();
     let schedule = MonthlySchedule::from_codes(year, month, &codes)?;
 
+    for (day, hours) in schedule.days.iter().zip(&row.hours) {
+        if !hours_match(&day.assignment, hours) {
+            return Err(ParseError::HoursMismatch {
+                date: day.date,
+                code: day.code.clone(),
+                hours: hours.clone(),
+            });
+        }
+    }
+
     Ok(schedule)
+}
+
+fn hours_match(assignment: &DayAssignment, hours: &str) -> bool {
+    match assignment {
+        DayAssignment::Work(shift) => parse_minutes(hours) == Some(shift.paid_minutes),
+        // Hours without a shift mean that a code was missed or misread.
+        DayAssignment::DayOff | DayAssignment::Unassigned => hours.is_empty(),
+        // Vacation days carry varying hours, so there is nothing to compare with.
+        DayAssignment::Vacation => true,
+    }
+}
+
+/// Converts hours with a decimal comma, such as "7,5", to minutes.
+fn parse_minutes(hours: &str) -> Option<u16> {
+    let hours: f64 = hours.replace(',', ".").parse().ok()?;
+    Some((hours * 60.0).round() as u16)
 }
 
 /// Finds "Jahr 2027" and the German month name above the day numbers.
@@ -140,44 +177,59 @@ pub fn find_day_header(fragments: &[TextFragment]) -> Option<DayHeader> {
     None
 }
 
-/// Finds every label left of the day columns and reads the codes on its line.
+/// Finds every label left of the day columns and reads the codes and hours next to it.
 pub fn find_employee_rows(fragments: &[TextFragment], header: &DayHeader) -> Vec<EmployeeRow> {
     let half_column = (header.columns[1] - header.columns[0]) / 2.0;
     let table_left = header.columns[0] - half_column;
-    let mut rows = Vec::new();
 
-    for label in fragments {
-        // PDF y grows upwards, so lines below the header have a smaller y.
-        let is_label = label.y < header.y - LINE_TOLERANCE
-            && label.center_x() < table_left
-            && !label.is_blank();
-        if !is_label {
-            continue;
-        }
+    // PDF y grows upwards, so lines below the header have a smaller y.
+    let labels: Vec<&TextFragment> = fragments
+        .iter()
+        .filter(|f| f.y < header.y - LINE_TOLERANCE && f.center_x() < table_left && !f.is_blank())
+        .collect();
 
-        let mut codes = Vec::new();
-        for column in &header.columns {
-            let cell = fragments.iter().find(|f| {
-                f.is_on_line(label.y)
-                    && (f.center_x() - column).abs() < half_column
-                    && !f.is_blank()
-            });
-            codes.push(cell.map(|f| f.text.trim().to_string()).unwrap_or_default());
-        }
+    let read_line = |lines: Range<f64>| -> Vec<String> {
+        header
+            .columns
+            .iter()
+            .map(|column| {
+                fragments
+                    .iter()
+                    .find(|f| {
+                        lines.contains(&f.y)
+                            && (f.center_x() - column).abs() < half_column
+                            && !f.is_blank()
+                    })
+                    .map(|f| f.text.trim().to_string())
+                    .unwrap_or_default()
+            })
+            .collect()
+    };
 
-        rows.push(EmployeeRow {
-            label: label.text.trim().to_string(),
-            codes,
-        });
-    }
+    labels
+        .iter()
+        .map(|label| {
+            let top = label.y + LINE_TOLERANCE;
+            let bottom = label.y - LINE_TOLERANCE;
+            // The hours are anywhere between this person and the next one.
+            let next_label = labels
+                .iter()
+                .map(|other| other.y)
+                .filter(|y| *y < bottom)
+                .fold(0.0, f64::max);
 
-    rows
+            EmployeeRow {
+                label: label.text.trim().to_string(),
+                codes: read_line(bottom..top),
+                hours: read_line(next_label + LINE_TOLERANCE..bottom),
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schedule::DayAssignment;
 
     fn fragment(text: &str, x: f64, y: f64) -> TextFragment {
         TextFragment {
@@ -227,7 +279,7 @@ mod tests {
             fragment(" ", 140.0, 512.0),
             fragment("X", 160.0, 512.0),
             fragment("120", 750.0, 512.0),
-            // The hours line belongs to nobody.
+            // Hours line of Person A.
             fragment("6", 120.0, 495.0),
             fragment("Person B", 25.0, 478.0),
             fragment("U", 720.0, 478.0),
@@ -241,9 +293,11 @@ mod tests {
         assert_eq!(rows[0].codes.len(), 31);
         assert_eq!(rows[0].codes[..4], ["F1", "", "X", ""]);
         assert_eq!(rows[0].codes[30], "");
+        assert_eq!(rows[0].hours[..2], ["6", ""]);
         assert_eq!(rows[1].label, "Person B");
         assert_eq!(rows[1].codes[0], "");
         assert_eq!(rows[1].codes[30], "U");
+        assert_eq!(rows[1].hours, vec![""; 31]);
     }
 
     fn page() -> Vec<TextFragment> {
@@ -255,6 +309,7 @@ mod tests {
             fragment("August", 25.0, 513.0),
             fragment("F1", 120.0, 513.0),
             fragment("X", 140.0, 513.0),
+            fragment("6", 120.0, 495.0),
         ]);
         fragments
     }
@@ -288,5 +343,27 @@ mod tests {
             parse_schedule(&fragments, "August"),
             Err(ParseError::Schedule(ScheduleError::UnknownCode { .. }))
         ));
+    }
+
+    #[test]
+    fn test_hours_must_match_the_code() {
+        // A code was missed: the 3rd has hours but no code.
+        let mut fragments = page();
+        fragments.push(fragment("6", 160.0, 495.0));
+        assert_eq!(
+            parse_schedule(&fragments, "August"),
+            Err(ParseError::HoursMismatch {
+                date: NaiveDate::from_ymd_opt(2027, 1, 3).unwrap(),
+                code: "".to_string(),
+                hours: "6".to_string(),
+            })
+        );
+
+        let shift = |code| DayAssignment::from_code(code).unwrap();
+        assert!(hours_match(&shift("SA"), "7,5"));
+        assert!(!hours_match(&shift("SA"), "8"));
+        assert!(!hours_match(&shift("SA"), ""));
+        assert!(!hours_match(&shift("X"), "6"));
+        assert!(hours_match(&shift("U"), "8"));
     }
 }
