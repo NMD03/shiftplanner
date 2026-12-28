@@ -1,4 +1,4 @@
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
 use serde::{Deserialize, Serialize};
 
 use crate::shift::{ShiftDefinition, get_shift};
@@ -44,6 +44,11 @@ impl ScheduledShift {
             code: code.to_string(),
             assignment,
         })
+    }
+
+    /// This date at the given minutes after midnight.
+    pub fn at(&self, minutes: u16) -> NaiveDateTime {
+        self.date.and_time(NaiveTime::MIN) + TimeDelta::minutes(i64::from(minutes))
     }
 }
 

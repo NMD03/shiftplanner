@@ -2,7 +2,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { alarm_times, compare_schedules, employee_labels, initSync, parse_schedule } from './pkg/shift_wasm.js';
+import {
+  alarm_times,
+  calendar_file,
+  compare_schedules,
+  employee_labels,
+  initSync,
+  parse_schedule,
+} from './pkg/shift_wasm.js';
 
 initSync({ module: readFileSync(new URL('./pkg/shift_wasm_bg.wasm', import.meta.url)) });
 
@@ -58,6 +65,12 @@ test('compares two versions', () => {
   assert.equal(changes[0].old.code, 'F1');
   assert.equal(changes[0].new.code, 'F6');
   assert.deepEqual(compare_schedules(old, old), []);
+});
+
+test('creates a calendar file', () => {
+  const file = calendar_file(parse_schedule(page, 'Person A'), Date.UTC(2027, 0, 1, 12));
+
+  assert.match(file, /DTSTAMP:20270101T120000Z\r\nDTSTART:20270101T073000\r\n/);
 });
 
 test('throws readable errors', () => {

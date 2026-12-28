@@ -1,5 +1,6 @@
 use serde_wasm_bindgen::{from_value, to_value};
 use shift_core::alarm::{AlarmPreferences, alarm_time};
+use shift_core::calendar;
 use shift_core::parser::{self, ParseError, TextFragment};
 use shift_core::reconciliation::compare;
 use shift_core::schedule::MonthlySchedule;
@@ -51,4 +52,12 @@ pub fn compare_schedules(old: JsValue, new: JsValue) -> Result<JsValue, JsValue>
     let new: MonthlySchedule = from_value(new)?;
 
     Ok(to_value(&compare(&old, &new))?)
+}
+
+/// Creates the content of an .ics file. `created_ms` is `Date.now()`.
+#[wasm_bindgen]
+pub fn calendar_file(schedule: JsValue, created_ms: f64) -> Result<String, JsValue> {
+    let schedule: MonthlySchedule = from_value(schedule)?;
+
+    Ok(calendar::calendar_file(&schedule, created_ms as i64))
 }

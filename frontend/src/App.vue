@@ -4,6 +4,7 @@ import { readPdf } from './services/pdf';
 import { loadMonths, monthKey, saveMonth } from './services/storage';
 import {
   alarmTimes,
+  calendarFile,
   compareSchedules,
   employeeLabels,
   errorMessage,
@@ -82,6 +83,22 @@ function onSave() {
   } catch (e) {
     error.value = errorMessage(e);
   }
+}
+
+const hasShifts = computed(() =>
+  schedule.value?.days.some((day) => day.assignment.type === 'Work'),
+);
+
+function onExport() {
+  if (!schedule.value) return;
+
+  const file = new Blob([calendarFile(schedule.value)], { type: 'text/calendar' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = `shifts-${monthKey(schedule.value)}.ics`;
+  link.click();
+  // Not immediately: the browser may still be reading the file.
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
 async function onFile(event: Event) {
@@ -213,6 +230,10 @@ function describe(assignment: DayAssignment): string {
         {{ savedVersion ? 'Replace saved month' : 'Save month' }}
       </button>
     </section>
+
+    <p v-if="hasShifts">
+      <button type="button" @click="onExport">Download calendar file</button>
+    </p>
 
     <p v-if="schedule && !alarms">
       Enter all three alarm times as whole minutes (0 to {{ MAX_MINUTES }}) to see when to wake up.

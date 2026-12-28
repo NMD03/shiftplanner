@@ -1,5 +1,6 @@
 import init, {
   alarm_times,
+  calendar_file,
   compare_schedules,
   employee_labels,
   parse_schedule,
@@ -84,6 +85,11 @@ export function alarmTimes(
 /** Both schedules must be for the same month. */
 export function compareSchedules(old: MonthlySchedule, new_: MonthlySchedule): ScheduleChange[] {
   return compare_schedules(old, new_);
+}
+
+/** The content of an .ics file with one event per shift. */
+export function calendarFile(schedule: MonthlySchedule): string {
+  return calendar_file(schedule, Date.now());
 }
 
 export function errorMessage(error: unknown): string {

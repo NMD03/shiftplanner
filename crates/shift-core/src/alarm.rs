@@ -1,4 +1,4 @@
-use chrono::{NaiveDateTime, NaiveTime, TimeDelta};
+use chrono::{NaiveDateTime, TimeDelta};
 use serde::Deserialize;
 
 use crate::schedule::{DayAssignment, ScheduledShift};
@@ -29,10 +29,7 @@ pub fn alarm_time(day: &ScheduledShift, preferences: &AlarmPreferences) -> Optio
         return None;
     };
 
-    let midnight = day.date.and_time(NaiveTime::MIN);
-    let start = midnight + TimeDelta::minutes(i64::from(shift.start_minutes));
-
-    Some(start - preferences.lead_time())
+    Some(day.at(shift.start_minutes) - preferences.lead_time())
 }
 
 #[cfg(test)]
