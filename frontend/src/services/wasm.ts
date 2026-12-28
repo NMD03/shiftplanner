@@ -1,0 +1,84 @@
+import init, {
+  employee_labels,
+  parse_schedule,
+} from '../../../crates/shift-wasm/pkg/shift_wasm.js';
+
+// These types mirror the Rust structs in shift-core.
+export interface TextFragment {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+}
+
+export type DayAssignment =
+  | { type: 'Work'; start_minutes: number; end_minutes: number; paid_minutes: number }
+  | { type: 'DayOff' }
+  | { type: 'Vacation' }
+  | { type: 'Unassigned' };
+
+export interface ScheduledShift {
+  date: string;
+  code: string;
+  assignment: DayAssignment;
+}
+
+export interface MonthlySchedule {
+  year: number;
+  month: number;
+  days: ScheduledShift[];
+}
+
+type ScheduleError =
+  | { type: 'InvalidMonth'; year: number; month: number }
+  | { type: 'WrongDayCount'; expected: number; found: number }
+  | { type: 'UnknownCode'; date: string; code: string };
+
+type ParseError =
+  | { type: 'HeaderNotFound' | 'MonthNotFound' | 'EmployeeNotFound' }
+  | { type: 'Schedule'; detail: ScheduleError }
+  | { type: 'HoursMismatch'; detail: { date: string; code: string; hours: string } };
+
+export async function employeeLabels(fragments: TextFragment[]): Promise<string[]> {
+  await init();
+  return employee_labels(fragments);
+}
+
+export async function parseSchedule(
+  fragments: TextFragment[],
+  label: string,
+): Promise<MonthlySchedule> {
+  await init();
+  return parse_schedule(fragments, label);
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+
+  const parseError = error as ParseError;
+  switch (parseError.type) {
+    case 'HeaderNotFound':
+      return 'No line with the day numbers was found. Is this a schedule PDF?';
+    case 'MonthNotFound':
+      return 'The month or year was not found in the PDF.';
+    case 'EmployeeNotFound':
+      return 'This person was not found in the PDF.';
+    case 'HoursMismatch': {
+      const { date, code, hours } = parseError.detail;
+      return `${date}: the code "${code}" does not fit the printed hours "${hours}".`;
+    }
+    case 'Schedule':
+      return scheduleErrorMessage(parseError.detail);
+  }
+}
+
+function scheduleErrorMessage(error: ScheduleError): string {
+  switch (error.type) {
+    case 'InvalidMonth':
+      return `${error.month}/${error.year} is not a valid month.`;
+    case 'WrongDayCount':
+      return `The month has ${error.expected} days, but the PDF shows ${error.found}.`;
+    case 'UnknownCode':
+      return `${error.date}: unknown code "${error.code}".`;
+  }
+}
