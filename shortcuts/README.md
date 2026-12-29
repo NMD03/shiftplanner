@@ -5,6 +5,8 @@ The app uses two Shortcuts. Generate them with a Mac, or create each once by han
 - `Shiftplanner` adds and removes calendar events.
 - `Shiftplanner Alarms` sets the alarms, see [below](#alarm-shortcut).
 
+To only install them, follow the [main README](../README.md#set-it-up-on-an-iphone).
+
 ## Generate them with a Mac
 
 `generate.py` creates the files, and a Mac signs them. iPhones only import signed files.
@@ -20,7 +22,10 @@ Apple does not document the format, so do not skip the test files.
 2. On the Mac, run `python3 shortcuts/generate.py`, then the `shortcuts sign` commands it prints.
 3. Send the files from `shortcuts/build/signed/1-test` to the iPhone, for example with AirDrop.
    Take **either** `apple` **or** `google`, as both are named `Shiftplanner`, and `alarms`.
-4. Open them on the iPhone. When asked, choose the calendar or list from step 1.
+   Files from outside of `signed` are refused as unsigned.
+4. Open them on the iPhone. When asked, choose the calendar or list from step 1. Then open each
+   Shortcut and check that **Add New Event** and **Add New Reminder** really use it: the wrong
+   calendar can be set after the import. Shifts would then end up there, and never be removed.
 5. Start them from the app **twice**. The test files delete nothing: they show what they found,
    then add the entries, then show how many there are. The second time, the first message
    must list **only** shifts. If it lists anything else, stop and do not use the final files.
@@ -29,10 +34,12 @@ Apple does not document the format, so do not skip the test files.
 
 The app starts the Shortcuts by name, so do not rename them.
 
+To publish new versions for the main README, copy `build/signed` to `shortcuts/signed`.
+
 ## Calendar Shortcut
 
 The buttons "Add to calendar" and "Remove from calendar" start a Shortcut named
-`Shiftplanner`. It has to be created once by hand. Action names can differ
+`Shiftplanner`. This is how to create it by hand. Action names can differ
 slightly between iOS versions.
 
 > **Use a separate calendar.** The Shortcut deletes **every** event of the month in
