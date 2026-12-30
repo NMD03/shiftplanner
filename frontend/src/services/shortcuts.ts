@@ -3,6 +3,9 @@ import type { MonthlySchedule } from './wasm';
 /** Shortcuts only exists on Apple devices. iPads call themselves "Macintosh". */
 export const hasShortcuts = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
 
+/** Unlike Macs, iPads have a touch screen. */
+export const isPhoneOrTablet = hasShortcuts && navigator.maxTouchPoints > 0;
+
 /**
  * A link that starts the Shortcut described in shortcuts/README.md.
  * The Shortcut always empties the month first, so adding twice creates no duplicates

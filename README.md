@@ -11,6 +11,7 @@ the calendar and alarms of your iPhone.
 - Calendar entries and alarms on the iPhone, or a calendar file for other devices
 - Statistics for the whole team, with target and actual hours
 - Backup to a file
+- Works without internet after the first visit
 
 > The app is made for **one specific PDF layout** and a fixed list of shift codes
 > (`crates/shift-core/src/shift.rs`). Schedules from other workplaces will probably not work
@@ -20,7 +21,8 @@ the calendar and alarms of your iPhone.
 
 There is no server and no account. The PDF is read in your browser and not uploaded. Saved months,
 including your colleagues' names and shifts, stay in the browser on that device. They are gone if you
-clear the website data, so save a backup now and then. The backup file is not encrypted: do not share it.
+clear the website data or delete the app from the home screen, and Safari can delete them if you do not
+open the page for 7 days. So use the app from the home screen, and save a backup now and then. The backup file is not encrypted: do not share it.
 
 What you add to the calendar or the alarms is stored there, and synced if you use iCloud or Google.
 
@@ -28,7 +30,15 @@ What you add to the calendar or the alarms is stored there, and synced if you us
 
 Alarms need **iOS 26.2 or newer**. Set everything up once:
 
-### 1. Create a calendar and a list
+### 1. Add the app to the home screen
+
+Open https://nmd03.github.io/shiftplanner/ in Safari, tap **Share**, then **Add to Home Screen**. From
+then on, always open the app there. It has its own data: if you already saved months in Safari, save a
+backup there and load it in the app.
+
+After the first start with internet, the app also opens without it.
+
+### 2. Create a calendar and a list
 
 Both must be **new and empty**, with exactly these names. The Shortcuts delete **everything** in the
 list, and everything in the calendar for the month you add or remove.
@@ -44,7 +54,7 @@ For the alarms, also check:
 - **Settings > Apps > Reminders**: alarms are allowed.
 - **Find My > Me**: this iPhone is used as your location. The alarms ring only there.
 
-### 2. Install the Shortcuts
+### 3. Install the Shortcuts
 
 Open this page on the iPhone and download the test version first. It deletes nothing.
 Choose **one** calendar version, as both have the same name.
@@ -63,7 +73,7 @@ Choose **one** calendar version, as both have the same name.
 
 Do not rename the Shortcuts, because the app starts them by name.
 
-### 3. Test, then switch to the final version
+### 4. Test, then switch to the final version
 
 1. Open the app, import a PDF with **future** shifts, save the month and enter your alarm times.
 2. Tap **Add to calendar** and **Set alarms** twice each. The second time, the first message must list

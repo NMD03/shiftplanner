@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import AlarmSettings from './components/AlarmSettings.vue';
+import AppStatus from './components/AppStatus.vue';
 import BackupCard from './components/BackupCard.vue';
 import PageTabs from './components/PageTabs.vue';
 import SetAlarms from './components/SetAlarms.vue';
 import TeamStatistics from './components/TeamStatistics.vue';
+import { saveFile } from './services/files';
 import { readPdf } from './services/pdf';
 import { alarmPreferences } from './services/preferences';
 import { hasShortcuts, shortcutLink } from './services/shortcuts';
@@ -190,16 +192,15 @@ function onDelete() {
   }
 }
 
-function onExport() {
+async function onExport() {
   if (!schedule.value) return;
 
-  const file = new Blob([calendarFile(schedule.value)], { type: 'text/calendar' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = `shifts-${monthKey(schedule.value)}.ics`;
-  link.click();
-  // Not immediately: the browser may still be reading the file.
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  try {
+    const name = `shifts-${monthKey(schedule.value)}.ics`;
+    await saveFile(new File([calendarFile(schedule.value)], name, { type: 'text/calendar' }));
+  } catch (e) {
+    error.value = errorMessage(e);
+  }
 }
 
 async function onFile(event: Event) {
@@ -325,6 +326,7 @@ function describe(assignment: DayAssignment): string {
   <main v-if="page === '#statistics'" class="wide">
     <h1>Shiftplanner</h1>
     <PageTabs current="statistics" />
+    <AppStatus :has-months="Object.keys(months).length > 0" />
 
     <TeamStatistics
       v-if="ready && Object.keys(months).length"
@@ -340,6 +342,7 @@ function describe(assignment: DayAssignment): string {
   <main v-else>
     <h1>Shiftplanner</h1>
     <PageTabs current="schedule" />
+    <AppStatus :has-months="Object.keys(months).length > 0" />
 
     <section v-if="nextShift" class="card next" aria-labelledby="next-title">
       <h2 id="next-title">Next shift</h2>

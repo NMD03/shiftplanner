@@ -36,6 +36,8 @@ export function saveMonth(month: SavedMonth): SavedMonths {
 export function saveMonths(changed: SavedMonths): SavedMonths {
   const months = { ...loadMonths(), ...changed };
   localStorage.setItem(KEY, JSON.stringify(months));
+  // Asks the browser not to delete the data when storage runs low. It may refuse.
+  navigator.storage?.persist?.().catch(() => {});
   return months;
 }
 

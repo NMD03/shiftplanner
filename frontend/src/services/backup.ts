@@ -1,5 +1,5 @@
+import { saveFile } from './files';
 import { alarmForm, alarmPreferences, MAX_MINUTES, type AlarmForm } from './preferences';
-import { hasShortcuts } from './shortcuts';
 import { loadMonths, monthKey, type PersonMonth, type SavedMonth, type SavedMonths } from './storage';
 import { checkSchedule } from './wasm';
 
@@ -25,23 +25,7 @@ export async function saveBackup(): Promise<void> {
   const name = `shiftplanner-backup-${created.toISOString().slice(0, 10)}.json`;
   const file = new File([JSON.stringify(backup)], name, { type: 'application/json' });
 
-  // Downloads are unreliable in a page opened from the iPhone's home screen.
-  if (hasShortcuts && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (e) {
-      // The user closed the share sheet.
-      if (!(e instanceof DOMException && e.name === 'AbortError')) throw e;
-    }
-    return;
-  }
-
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = name;
-  link.click();
-  // Not immediately: the browser may still be reading the file.
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  await saveFile(file);
 }
 
 /** Throws if anything in the file is not valid, so that a damaged file changes nothing. */
